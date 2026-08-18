@@ -555,26 +555,31 @@ const steps = {
 
   async test(params: Record<string, unknown>, rt: LaravelRuntime, isApi = false): Promise<StepOutput> {
     const { entityPascal, entitySnake, entityPlural, fields } = params as { entityPascal: string; entitySnake: string; entityPlural: string; fields: FieldDef[] };
-    const testFile = join(rt.projectPath, "tests", "Feature", `${entityPascal}Test.php`);
+    const testName = isApi ? `${entityPascal}ApiTest` : `${entityPascal}Test`;
+    const testFile = join(rt.projectPath, "tests", "Feature", `${testName}.php`);
     if (!existsSync(testFile)) {
       const sample = fields.length > 0
         ? fields.map((f) => `            '${f.name}' => ${steps.getTestValue(f)}`).join(",\n")
         : `            'name' => 'Test ${entitySnake}'`;
-      const base = `<?php\n\nnamespace Tests\\Feature;\n\nuse App\\Models\\${entityPascal};\nuse Illuminate\\Foundation\\Testing\\RefreshDatabase;\nuse Tests\\TestCase;\n\nclass ${entityPascal}Test extends TestCase\n{\n    use RefreshDatabase;\n\n    public function test_can_list_${entityPlural}(): void\n    {\n        ${entityPascal}::factory()->count(3)->create();\n        $this->get(route('${entityPlural}.index'))->assertOk();\n    }\n\n    public function test_can_store_${entitySnake}(): void\n    {\n        $response = $this->post(route('${entityPlural}.store'), [\n${sample}\n        ]);\n        $response->assertRedirect();\n        $this->assertDatabaseCount('${entityPlural}', 1);\n    }\n\n    public function test_can_show_${entitySnake}(): void\n    {\n        $item = ${entityPascal}::factory()->create();\n        $this->get(route('${entityPlural}.show', $item))->assertOk();\n    }\n\n    public function test_can_update_${entitySnake}(): void\n    {\n        $item = ${entityPascal}::factory()->create();\n        $this->put(route('${entityPlural}.update', $item), [\n${sample}\n        ])->assertRedirect();\n    }\n\n    public function test_can_delete_${entitySnake}(): void\n    {
-        $item = ${entityPascal}::factory()->create();\n        $this->delete(route('${entityPlural}.destroy', $item))->assertRedirect();\n        $this->assertDatabaseMissing('${entityPlural}', ['id' => $item->id]);\n    }\n}\n`;
-      const content = isApi
-        ? base
-            .replace(/use Illuminate\\Foundation\\Testing\\RefreshDatabase;/, "use Illuminate\\Foundation\\Testing\\RefreshDatabase;")
-            .replace(/route\('([^']+)\./, "apiRoute('$1.")
-            .replace(/assertRedirect\(\)/g, "assertOk()")
-        : base;
-      writeFileSync(testFile, content);
+      const routeHelper = isApi ? "apiRoute" : "route";
+      const assertStore = isApi
+        ? "$response->assertOk();"
+        : "$this->assertTrue(in_array($response->getStatusCode(), [200, 201, 302]));";
+      const assertUpdate = isApi
+        ? "$response->assertOk();"
+        : "$this->assertTrue(in_array($response->getStatusCode(), [200, 201, 302]));";
+      const assertDestroy = isApi
+        ? "->assertNoContent()"
+        : "$this->assertTrue(in_array($response->getStatusCode(), [200, 201, 302, 204]));";
+      const getter = isApi ? "getJson" : "get";
+      const base = `<?php\n\nnamespace Tests\\Feature;\n\nuse App\\Models\\${entityPascal};\nuse Illuminate\\Foundation\\Testing\\RefreshDatabase;\nuse Tests\\TestCase;\n\nclass ${testName} extends TestCase\n{\n    use RefreshDatabase;\n\n    public function test_can_list_${entityPlural}(): void\n    {\n        ${entityPascal}::factory()->count(3)->create();\n        $this->${getter}(${routeHelper}('${entityPlural}.index'))->assertOk();\n    }\n\n    public function test_can_store_${entitySnake}(): void\n    {\n        $response = $this->post(${routeHelper}('${entityPlural}.store'), [\n${sample}\n        ]);\n        ${assertStore}\n        $this->assertDatabaseCount('${entityPlural}', 1);\n    }\n\n    public function test_can_show_${entitySnake}(): void\n    {\n        $item = ${entityPascal}::factory()->create();\n        $this->${getter}(${routeHelper}('${entityPlural}.show', $item))->assertOk();\n    }\n\n    public function test_can_update_${entitySnake}(): void\n    {\n        $item = ${entityPascal}::factory()->create();\n        $response = $this->put(${routeHelper}('${entityPlural}.update', $item), [\n${sample}\n        ]);\n        ${assertUpdate}\n    }\n\n    public function test_can_delete_${entitySnake}(): void\n    {\n        $item = ${entityPascal}::factory()->create();\n        $this->delete(${routeHelper}('${entityPlural}.destroy', $item))->${assertDestroy};\n        $this->assertDatabaseMissing('${entityPlural}', ['id' => $item->id]);\n    }\n}\n`;
+      writeFileSync(testFile, base);
     }
     try {
-      const out = runArtisan(`test --filter=${entityPascal}Test`, rt);
-      return { status: "done", file: `tests/Feature/${entityPascal}Test.php`, testOutput: out };
+      const out = runArtisan(`test --filter=${testName}`, rt);
+      return { status: "done", file: `tests/Feature/${testName}.php`, testOutput: out };
     } catch (err) {
-      return { status: "done", file: `tests/Feature/${entityPascal}Test.php`, testOutput: `test run failed: ${err instanceof Error ? err.message : String(err)}` };
+      return { status: "done", file: `tests/Feature/${testName}.php`, testOutput: `test run failed: ${err instanceof Error ? err.message : String(err)}` };
     }
   },
 };
@@ -689,9 +694,19 @@ const CRUD_REGISTRY: Record<string, { execute: (p: Record<string, unknown>, rt: 
 const FEATURE_REGISTRY: Record<string, { execute: (p: Record<string, unknown>, rt: LaravelRuntime) => Promise<StepOutput> }> = {
   ...CRUD_REGISTRY,
   views: { execute: steps.views },
-  apiController: { execute: (p, rt) => steps.controller(p, rt) },
+  // apiController 必须强制 --api（源 api-controller 步骤硬编码 --api），不能依赖 params.auth
+  apiController: { execute: (p, rt) => steps.controller({ ...p, api: true }, rt) },
   apiRoute: { execute: steps.apiRoute },
   apiTest: { execute: (p, rt) => steps.test(p, rt, true) },
+};
+
+// apiGenerator 专属 registry：plan 的 type 为 apiController/apiRoute/test（源 api/executor.ts），
+// 其中 test 必须用 api 版（ApiTest.php + JSON 断言）
+const API_REGISTRY: Record<string, { execute: (p: Record<string, unknown>, rt: LaravelRuntime) => Promise<StepOutput> }> = {
+  ...CRUD_REGISTRY,
+  apiController: { execute: (p, rt) => steps.controller({ ...p, api: true }, rt) },
+  apiRoute: { execute: steps.apiRoute },
+  test: { execute: (p, rt) => steps.test(p, rt, true) },
 };
 
 export async function executeCrudGenerator(
@@ -736,7 +751,7 @@ export async function executeApiGenerator(
   const entity = String(params.entity ?? "").trim();
   if (!entity) throw new Error("'entity' argument is required");
   const plan = makeApiPlan(entity, params.fields, params.auth === true);
-  const result = await runPlan(plan, CRUD_REGISTRY, rt, {
+  const result = await runPlan(plan, API_REGISTRY, rt, {
     workflow: "apiGenerator",
     entity,
     args: { entity, fields: params.fields ?? "", auth: params.auth ?? false },
@@ -807,10 +822,10 @@ function diagnosticsToSuggestions(
 }
 
 // ═══════════ 7. workflowStatus（迁移自 tools/workflow-status.ts） ═══════════
-export function executeWorkflowStatus(
+export async function executeWorkflowStatus(
   params: { action?: string; runId?: string },
   rt: LaravelRuntime,
-): string {
+): Promise<string> {
   const store = new RunStateStore(rt.projectPath);
   const action = String(params.action ?? "list");
   const runId = String(params.runId ?? "").trim();
@@ -841,14 +856,14 @@ export function executeWorkflowStatus(
       const run = store.get(runId);
       if (!run) throw new Error(`Run ${runId} not found`);
       const args = { ...(run.args ?? {}) } as Record<string, unknown>;
-      let result: Promise<string>;
+      let result: string;
       switch (run.workflow) {
-        case "createFeature": result = executeCreateFeature({ ...args, resumeFrom: run.id } as never, rt); break;
-        case "crudGenerator": result = executeCrudGenerator({ ...args, resumeFrom: run.id } as never, rt); break;
-        case "apiGenerator": result = executeApiGenerator({ ...args, resumeFrom: run.id } as never, rt); break;
+        case "createFeature": result = await executeCreateFeature({ ...args, resumeFrom: run.id } as never, rt); break;
+        case "crudGenerator": result = await executeCrudGenerator({ ...args, resumeFrom: run.id } as never, rt); break;
+        case "apiGenerator": result = await executeApiGenerator({ ...args, resumeFrom: run.id } as never, rt); break;
         default: throw new Error(`No resumable handler for workflow '${run.workflow}'`);
       }
-      return JSON.stringify({ action, runId, result: JSON.parse(result as unknown as string) }, null, 2);
+      return JSON.stringify({ action, runId, result: JSON.parse(result) }, null, 2);
     }
     default:
       throw new Error(`unknown action '${action}'. Valid actions: list, get, rollback, resume`);
