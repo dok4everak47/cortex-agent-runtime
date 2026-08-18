@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>cortex-agent-runtime · 更新日志</title>
+<meta name="author" content="梁劲舟">
+<meta name="description" content="MCP-native AI Agent Framework 更新日志">
+<meta name="generator" content="Kami">
+<style>
+  @font-face {
+    font-family: "TsangerJinKai02";
+    src: url("fonts/TsangerJinKai02-W04.ttf") format("truetype"),
+       url("https://cdn.jsdelivr.net/gh/tw93/Kami@main/assets/fonts/TsangerJinKai02-W04.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: "TsangerJinKai02";
+    src: url("fonts/TsangerJinKai02-W05.ttf") format("truetype"),
+       url("https://cdn.jsdelivr.net/gh/tw93/Kami@main/assets/fonts/TsangerJinKai02-W05.ttf") format("truetype");
+    font-weight: 500;
+    font-style: normal;
+  }
+  @page {
+    size: A4;
+    margin: 16mm 22mm 16mm 22mm;
+    background: #f5f4ed;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --parchment: #f5f4ed;
+    --ivory:     #faf9f5;
+    --near-black:#141413;
+    --dark-warm: #3d3d3a;
+    --olive:     #504e49;
+    --stone:     #6b6a64;
+    --brand:     #1B365D;
+    --border:    #e8e6dc;
+    --tag-bg:    #E4ECF5;
+    --breaking-bg:#f0e0d8;
+    --breaking-fg:#8b4513;
+    --serif: "TsangerJinKai02", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+    --sans: var(--serif);
+    --mono:  "JetBrains Mono", "SF Mono", "Fira Code", Consolas, Monaco, monospace;
+  }
+  html, body { background: var(--parchment); }
+  @media screen { body { max-width: 210mm; margin: 0 auto; padding: 20mm 22mm; } }
+  body {
+    color: var(--near-black);
+    font-family: var(--serif);
+    font-size: 10.5pt;
+    line-height: 1.55;
+    letter-spacing: 0.3pt;
+    widows: 3; orphans: 3;
+  }
+  strong { font-weight: 500; }
+  .hl { color: var(--brand); font-weight: 500; }
+
+  .header {
+    margin-bottom: 12pt;
+    padding-bottom: 9pt;
+    border-bottom: 0.5pt solid var(--border);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20pt;
+  }
+  .title-block { flex: 1; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 7pt;
+    font-family: var(--sans);
+    font-size: 9pt; color: var(--brand);
+    letter-spacing: 1.5pt; font-weight: 500;
+    margin-bottom: 8pt;
+  }
+  .eyebrow::before {
+    content: ""; width: 8pt; height: 1.5pt; border-radius: 0.75pt;
+    background: var(--brand); flex-shrink: 0;
+  }
+  h1 {
+    font-family: var(--serif);
+    font-size: 24pt; font-weight: 500; color: var(--near-black);
+    line-height: 1.15; margin-bottom: 7pt;
+  }
+  .subtitle { font-size: 11.5pt; color: var(--olive); line-height: 1.5; max-width: 150mm; }
+  .meta {
+    font-size: 10pt; color: var(--stone); white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* version block */
+  .version {
+    margin: 11pt 0 0 0;
+    break-inside: avoid-page;
+  }
+  .version:first-of-type { margin-top: 0; }
+   .version-head {
+    display: flex; align-items: baseline; gap: 10pt;
+    margin-bottom: 6pt;
+  }
+  .version-tag {
+    font-family: var(--mono);
+    font-size: 12pt; font-weight: 500; color: var(--brand);
+  }
+  .version-date {
+    font-size: 9.5pt; color: var(--stone);
+    font-variant-numeric: tabular-nums;
+  }
+  .version-highlight {
+    font-size: 10pt; color: var(--olive); margin: -3pt 0 7pt 0;
+  }
+
+  h2 {
+    font-family: var(--serif);
+    font-size: 12.5pt; font-weight: 500; color: var(--near-black);
+    margin: 9pt 0 6pt 0;
+    border-left: 2.5pt solid var(--brand);
+    border-radius: 1.5pt;
+    padding-left: 9pt;
+    break-after: avoid;
+  }
+  h2:first-of-type { margin-top: 0; }
+  code { font-family: var(--mono); font-size: 0.9em; color: var(--dark-warm); }
+
+  ol.changes { margin: 0; padding-left: 18pt; }
+  ol.changes li {
+    margin-bottom: 4pt; padding-left: 3pt;
+    line-height: 1.55; break-inside: avoid;
+  }
+  ol.changes li:last-child { margin-bottom: 0; }
+  ol.changes li::marker { color: var(--brand); font-weight: 500; }
+  ol.changes li strong { font-weight: 500; color: var(--near-black); }
+  ul.sub { margin: 4pt 0 0 0; padding-left: 16pt; list-style: none; }
+  ul.sub li {
+    margin-bottom: 3pt; position: relative; padding-left: 10pt;
+    color: var(--dark-warm); font-size: 10pt;
+  }
+  ul.sub li::before {
+    content: ""; position: absolute; left: 0; top: 0.62em;
+    width: 4pt; height: 4pt; border-radius: 50%; background: var(--brand); opacity: 0.55;
+  }
+
+  .tag {
+    display: inline-block; background: var(--tag-bg); color: var(--brand);
+    font-size: 9pt; font-weight: 500; padding: 1pt 6pt; border-radius: 3pt; margin-right: 3pt;
+  }
+  .tag.breaking { background: var(--breaking-bg); color: var(--breaking-fg); }
+
+  .changelog-footer {
+    margin-top: 20pt; padding-top: 8pt;
+    border-top: 0.3pt dotted var(--border);
+    font-size: 9pt; color: var(--stone); line-height: 1.5;
+    display: flex; justify-content: space-between;
+    font-variant-numeric: tabular-nums; letter-spacing: 0.3pt;
+  }
+  .changelog-footer a { color: var(--brand); text-decoration: none; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="title-block">
+    <div class="eyebrow">更新日志</div>
+    <h1>cortex-agent-runtime</h1>
+    <div class="subtitle">MCP-native AI Agent Framework —— 给 Claude / OpenCode / Cursor 一个项目类型无关的工程大脑</div>
+  </div>
+  <div class="meta">2025-07 至 2026-08</div>
+</div>
+
+<!-- 1.0.0-beta.2 -->
+<section class="version">
+  <div class="version-head">
+    <span class="version-tag">1.0.0-beta.2</span>
+    <span class="version-date">2026-08-18</span>
+  </div>
+  <div class="version-highlight">引入 Orchestration 编排域、pi 扩展移植与数据源优先级链。</div>
+
+  <h2>新功能</h2>
+  <ol class="changes">
+    <li>
+      <strong>Orchestration 编排域</strong>：移植 htask 任务编排内核，分三层落地
+      <ul class="sub">
+        <li>基础层：任务状态机与运行时（htask 内核移植）</li>
+        <li>工具层：domain manifest + 一组只读工具（taskStatus / taskMetrics / policyGet / contextSource 等）</li>
+        <li>推进层：<code>taskAccept</code>（人类验收）与 <code>taskAdvance</code>（自动推进至合并）</li>
+      </ul>
+    </li>
+    <li><strong>pi-extension</strong>：将 29 个 Cortex 工具移植到 pi 编码助手扩展，附扩展 README</li>
+    <li><strong>数据源优先级链（contextSource）</strong>：上下文获取按「静态解析 → 实时命令 → 默认值」分级，每条数据标注来源与新鲜度</li>
+    <li><strong>角色元数据（role manifest）</strong>：声明 explorer / engineer / maintainer 三类角色的工具归属与读写边界</li>
+    <li><strong>toolStats 工具</strong>：输出工具调用统计（调用次数 / 平均耗时 / 最近调用），支持 reset</li>
+    <li><strong>标准化任务模板</strong>：新增 <code>.templates/</code>（TASK / REVIEW / CHANGELOG / ARCHITECTURE）</li>
+  </ol>
+
+  <h2>变更</h2>
+  <ol class="changes">
+    <li><strong>README</strong>：围绕 Roles 边界与 context source 链重写用户价值表述</li>
+    <li><strong>CI</strong>：新增 Gitea 同步工作流</li>
+  </ol>
+
+  <h2>修复</h2>
+  <ol class="changes">
+    <li><strong>pi-extension</strong>：修正 apiGenerator 的 registry 注册、apiController 的 <code>--api</code> 选项、workflowStatus 的 resume</li>
+  </ol>
+</section>
+
+<!-- 1.0.0-beta.1 -->
+<section class="version">
+  <div class="version-head">
+    <span class="version-tag">1.0.0-beta.1</span>
+    <span class="version-date">2026-08-01</span>
+  </div>
+  <div class="version-highlight">泛化重构：从 Laravel 专用 Agent 升级为项目类型无关的 MCP Runtime。</div>
+
+  <h2>新功能</h2>
+  <ol class="changes">
+    <li><strong>core + domains 双层架构</strong>：<code>src/core/</code> 框架层 + <code>src/domains/</code> 项目域</li>
+    <li><strong>generic 域</strong>：gitStatus / fileSearch / projectTree 三个语言无关工具，任意项目可用</li>
+    <li><strong>项目类型检测</strong>：<code>core/detector.ts</code> 自动识别项目类型（generic 永远加载；laravel 需 composer.json + artisan）</li>
+    <li><strong>IntentGate</strong>：危险 / 写操作执行前的确认闸门（inspired by oh-my-openagent）</li>
+    <li><strong>LLM 语义层</strong>：intentPlanner 两层路由（规则优先 + LLM 兜底）</li>
+    <li><strong>环境变量</strong>：新增 <code>CORTEX_PROJECT_PATH</code>（优先于旧的 <code>LARAVEL_PROJECT_PATH</code>）</li>
+  </ol>
+
+  <h2>变更</h2>
+  <ol class="changes">
+    <li><strong>项目改名</strong>：laravel-ai-agent → cortex-agent-runtime（npm / GitHub 同步）</li>
+    <li><strong>Laravel 域搬迁</strong>：整体移至 <code>src/domains/laravel/</code>，工具名与行为不变</li>
+    <li><strong>注册表重构</strong>：<code>tool-registry.ts</code> → <code>core/registry.ts</code>（ToolRegistry 域注册制）</li>
+  </ol>
+</section>
+
+<!-- 0.9.0 -->
+<section class="version">
+  <div class="version-head">
+    <span class="version-tag">0.9.0</span>
+    <span class="version-date">2026-07-31 · demo</span>
+  </div>
+  <h2>新功能</h2>
+  <ol class="changes">
+    <li><strong>npm 发布</strong>：以 beta tag 发布到 npm</li>
+    <li><strong>GitHub 安装</strong>：支持从 GitHub 直接安装</li>
+    <li><strong>workflowStatus</strong>：工作流状态管理（list / get / resume / rollback）</li>
+    <li><strong>Golden Scenario 测试</strong>：5 个 E2E 场景作为 AI 能力基准</li>
+  </ol>
+</section>
+
+<!-- 0.5.0 – 0.8.0 早期版本合并为历史概览 -->
+<section class="version">
+  <div class="version-head">
+    <span class="version-tag">0.5.0 – 0.8.0</span>
+    <span class="version-date">早期迭代</span>
+  </div>
+  <h2>功能演进</h2>
+  <ol class="changes">
+    <li><strong>0.8.0</strong>：createFeature（含 Blade 视图）、debugWorkflow（错误定位 / 诊断 / 建议）、apiGenerator（REST API）、workflows 统一出口</li>
+    <li><strong>0.7.0</strong>：security 模块（policy / validator / redactor）、Context Resource（laravel://context）、危险命令黑名单（db:wipe / tinker 等）</li>
+    <li><strong>0.6.0</strong>：Tool / Workflow 分离、CRUD 拆分（planner / executor / steps）、Context Manager（模块化缓存 + mtime 失效）</li>
+    <li><strong>0.5.0</strong>：8 个 Laravel 工具（artisan / schema / model 等）、安全白名单、envInfoSafe 敏感信息过滤、结构化日志系统</li>
+  </ol>
+</section>
+
+<div class="changelog-footer">
+  <span>cortex-agent-runtime · MIT License · 作者 梁劲舟</span>
+  <span><a href="https://github.com/dok4everak47/cortex-agent-runtime">github.com/dok4everak47/cortex-agent-runtime</a></span>
+</div>
+
+</body>
+</html>

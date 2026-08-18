@@ -2,6 +2,26 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/) 规范，版本号遵循 [Semantic Versioning](https://semver.org/)。
 
+## [1.0.0-beta.2] - 2026-08-18
+
+### Added
+- **Orchestration 域**：移植 htask 任务编排内核，分三层落地
+  - 基础层：任务状态机与运行时（htask 内核移植）
+  - 工具层：domain manifest + 一组只读工具（taskStatus / taskMetrics / policyGet / contextSource 等）
+  - 推进层：`taskAccept`（人类验收）与 `taskAdvance`（自动推进至合并）
+- **pi-extension**：将 34 个 Cortex 工具移植到 pi 编码助手扩展，附扩展 README
+- **数据源优先级链（contextSource）**：上下文获取按「静态解析 → 实时命令 → 默认值」分级，每条数据标注来源与新鲜度
+- **角色元数据（role manifest）**：声明 explorer / engineer / maintainer 三类角色的工具归属与读写边界
+- `toolStats` 工具：输出工具调用统计（调用次数 / 平均耗时 / 最近调用），支持 reset
+- 标准化任务模板目录 `.templates/`（TASK / REVIEW / CHANGELOG / ARCHITECTURE）
+- CI：新增 Gitea 同步工作流
+
+### Changed
+- README 用户价值重写：围绕 Roles 边界与 context source 链重新组织表述
+
+### Fixed
+- pi-extension：apiGenerator 的 registry 注册、apiController 的 `--api` 选项、workflowStatus 的 resume
+
 ## [1.0.0-beta.1] - 2026-08-01
 
 ### Added
@@ -10,6 +30,8 @@
 - 新域 `generic`：gitStatus / fileSearch / projectTree 三个语言无关工具
 - `core/detector.ts` 项目类型检测（generic 永远加载；laravel 需 composer.json + artisan）
 - `CORTEX_PROJECT_PATH` 环境变量（优先于 `LARAVEL_PROJECT_PATH`）
+- **IntentGate**：危险/写操作执行前的确认闸门（inspired by oh-my-openagent）
+- **LLM 语义层**：intentPlanner 两层路由（规则优先 + LLM 兜底）
 
 ### Changed
 - 目录改名 `laravel-ai-agent` → `cortex-agent-runtime`（npm/GitHub 同步）

@@ -13,3 +13,6 @@ REVIEW.md
 
 /REPORT.md
 /REVIEW.md
+
+# Local Kami font symlinks for PDF rendering (CDN fallback in HTML)
+fonts/
