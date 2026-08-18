@@ -163,6 +163,38 @@ Each domain exports a `DomainManifest` (`id`, `name`, `detect`, `getTools`, `get
 - Node.js 18+
 - PHP 8.1+ (for the Laravel domain)
 
+## Pi Extension (port of the MCP tools)
+
+Same toolset, as a [pi coding agent](https://github.com/earendil-works/pi-coding-agent) extension: **34 of the 35 tools** migrated from the MCP server to native pi custom tools, minus `intentPlanner` (pi is itself an LLM; natural-language → plan is redundant there). Source: [`pi-extension/cortex-laravel/`](pi-extension/cortex-laravel/).
+
+### Install
+
+```bash
+# either copy …
+cp -R pi-extension/cortex-laravel ~/.pi/agent/extensions/
+# … or symlink (always in sync with this repo)
+ln -s "$(pwd)/pi-extension/cortex-laravel" ~/.pi/agent/extensions/cortex-laravel
+```
+
+Then restart pi (or `/reload`). The extension registers 34 tools:
+
+| Domain | Tools |
+|--------|-------|
+| Generic (5) | `gitStatus`, `fileSearch`, `projectTree`, `listRoles`, `toolStats` |
+| Laravel core (5) | `artisan`, `migrateStatus`, `schema`, `model`, `routeList` |
+| Laravel ops (12) | `envInfo`, `envInfoSafe`, `cache`, `configGet`, `log`, `runTest`, `makeModel`, `makeController`, `makeMigration`, `migrationAnalyzer`, `composerAnalyzer`, `frontendScanner` |
+| Laravel workflows (7) | `crudGenerator`, `createFeature`, `apiGenerator`, `debugWorkflow`, `workflowStatus`, `projectContext`, `contextSource` |
+| Orchestration (5) | `taskStatus`, `taskMetrics`, `policyGet`, `taskAccept`, `taskAdvance` |
+
+Project path resolution: `CORTEX_PROJECT_PATH` / `LARAVEL_PROJECT_PATH` env, falling back to pi's session `cwd`. Laravel tools self-guard with a clear error on non-Laravel projects; orchestration tools read/write the same `.htask/` layout as the MCP server (and the standalone `htask` CLI).
+
+### Differences vs the MCP server
+
+- **Safety** — same command whitelist + dangerous-pattern validator (two layers), plus a confirm gate on `taskAdvance` / `taskAccept` / `workflowStatus` (resume·rollback): set `CORTEX_CONFIRM_OFF=1` to allow in scripts.
+- **Laravel 11+ compatibility** — `config:get` removed upstream falls back to tinker; API routes auto-create via `artisan install:api` when `routes/api.php` is absent.
+- **nix flake projects** — `resolvePhpPath` probes known nix install paths (not only `nix` in `PATH`).
+- **Errors** — thrown errors surface as tool errors; tool results are plain text (no MCP JSON-RPC wrapper).
+
 ## Development
 
 ```bash
