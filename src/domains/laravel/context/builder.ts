@@ -87,7 +87,7 @@ async function collectLaravelVersion(): Promise<string> {
 }
 
 async function collectPhpVersion(): Promise<string> {
-  return safe("php.version", () => runCommand(`${getConfig().phpPath} -v`).split("\n")[0]?.trim() ?? "", "")
+  return safe("php.version", () => runCommand([getConfig().phpPath, "-v"]).split("\n")[0]?.trim() ?? "", "")
 }
 
 async function collectEnvironment(): Promise<string> {

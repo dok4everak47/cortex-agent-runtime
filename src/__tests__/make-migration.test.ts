@@ -1,60 +1,54 @@
-import { describe, it, mock, before } from "node:test"
-import assert from "node:assert"
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const { mockOutput } = vi.hoisted(() => ({ mockOutput: { value: "Created: {cmd}" } }));
+
+vi.mock("../domains/laravel/mcp.js", () => ({
+  runArtisan: (cmd: string) => mockOutput.value.replace("{cmd}", cmd),
+  getLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
+}));
+
+import { executeMakeMigration } from "../domains/laravel/tools/make-migration.js";
 
 describe("makeMigration", () => {
-  let mockOutput: string
+  beforeEach(() => {
+    mockOutput.value = "Created: {cmd}";
+  });
 
-  before(() => {
-    mockOutput = "Created: {cmd}"
-    mock.module("../domains/laravel/mcp.js", {
-      exports: {
-        runArtisan: (cmd: string) => mockOutput.replace("{cmd}", cmd),
-        getLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-      },
-    })
-  })
+  it("creates migration with just name", () => {
+    const result = executeMakeMigration({ name: "create_posts_table" });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("make:migration create_posts_table");
+  });
 
-  it("creates migration with just name", async () => {
-    const { executeMakeMigration } = await import("../domains/laravel/tools/make-migration.js")
-    const result = executeMakeMigration({ name: "create_posts_table" })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("make:migration create_posts_table"))
-  })
+  it("adds --create flag", () => {
+    const result = executeMakeMigration({ name: "create_posts_table", create: true });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("--create");
+  });
 
-  it("adds --create flag", async () => {
-    const { executeMakeMigration } = await import("../domains/laravel/tools/make-migration.js")
-    const result = executeMakeMigration({ name: "create_posts_table", create: true })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("--create"))
-  })
+  it("adds --table flag", () => {
+    const result = executeMakeMigration({ name: "add_status_to_posts", table: "posts" });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("--table=posts");
+  });
 
-  it("adds --table flag", async () => {
-    const { executeMakeMigration } = await import("../domains/laravel/tools/make-migration.js")
-    const result = executeMakeMigration({ name: "add_status_to_posts", table: "posts" })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("--table=posts"))
-  })
+  it("combines --create and --table flags", () => {
+    const result = executeMakeMigration({ name: "create_posts_table", table: "posts", create: true });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("--create");
+    expect(result.content[0].text).toContain("--table=posts");
+  });
 
-  it("combines --create and --table flags", async () => {
-    const { executeMakeMigration } = await import("../domains/laravel/tools/make-migration.js")
-    const result = executeMakeMigration({ name: "create_posts_table", table: "posts", create: true })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("--create"))
-    assert.ok(result.content[0].text.includes("--table=posts"))
-  })
+  it("returns error for missing name", () => {
+    const result = executeMakeMigration({});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("name");
+  });
 
-  it("returns error for missing name", async () => {
-    const { executeMakeMigration } = await import("../domains/laravel/tools/make-migration.js")
-    const result = executeMakeMigration({})
-    assert.ok(result.isError)
-    assert.ok(result.content[0].text.includes("name"))
-  })
-
-  it("falls back for empty output", async () => {
-    mockOutput = ""
-    const { executeMakeMigration } = await import("../domains/laravel/tools/make-migration.js")
-    const result = executeMakeMigration({ name: "create_posts_table" })
-    assert.equal(result.isError, false)
-    assert.equal(result.content[0].text, "Migration created successfully.")
-  })
-})
+  it("falls back for empty output", () => {
+    mockOutput.value = "";
+    const result = executeMakeMigration({ name: "create_posts_table" });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toBe("Migration created successfully.");
+  });
+});

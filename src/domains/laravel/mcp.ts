@@ -1,7 +1,7 @@
-import { execSync } from "child_process"
+import { execFileSync } from "child_process"
 import { existsSync } from "fs"
 import { join } from "path"
-import { getLogger, Logger, LogLevel, runCommand, resolveProjectPath } from "../../core/mcp.js"
+import { getLogger, Logger, LogLevel, runCommand, resolveProjectPath, tokenizeCommand } from "../../core/mcp.js"
 
 export { getLogger, Logger, LogLevel, runCommand }
 
@@ -18,7 +18,7 @@ function resolvePhpPath(projectPath: string): string {
     return configured
   }
   try {
-    execSync("php -v", { stdio: "ignore", windowsHide: true })
+    execFileSync("php", ["-v"], { stdio: "ignore", windowsHide: true })
     logger.debug("php found in PATH")
     return "php"
   } catch {
@@ -26,9 +26,11 @@ function resolvePhpPath(projectPath: string): string {
   }
   if (hasNixFlake(projectPath)) {
     try {
-      const out = execSync(
-        `nix develop "${projectPath}" --command bash -c 'echo NIX_PHP_PATH_____START; which php; echo NIX_PHP_PATH_____END'`,
-        { cwd: projectPath, encoding: "utf-8", timeout: 120_000 },
+      // Use argv form (no shell): nix develop <path> --command which php
+      const out = execFileSync(
+        "nix",
+        ["develop", projectPath, "--command", "bash", "-c", "echo NIX_PHP_PATH_____START; which php; echo NIX_PHP_PATH_____END"],
+        { cwd: projectPath, encoding: "utf-8", timeout: 120_000, windowsHide: true },
       )
       const m = out.match(/NIX_PHP_PATH_____START\n(.+?)\nNIX_PHP_PATH_____END/)
       if (m) {
@@ -52,15 +54,41 @@ export function getConfig() {
   return { projectPath, phpPath: cachedPhpPath }
 }
 
-export function runArtisan(subcommand: string): string {
-  const { phpPath } = getConfig()
-  logger.debug("running artisan", { subcommand })
-  return runCommand(`${phpPath} artisan ${subcommand}`)
+/**
+ * Reset the cached PHP path. Useful in tests or when switching projects within
+ * the same process (e.g. pi extension session_shutdown).
+ */
+export function resetPhpPathCache(): void {
+  cachedPhpPath = undefined
 }
 
+/**
+ * Run an artisan subcommand.
+ *
+ * Accepts either an argv array (preferred) or a string. Strings are tokenized
+ * without invoking a shell (see core/mcp.ts tokenizeCommand). The first token
+ * must be the artisan command name (e.g. "migrate", "make:model"); the rest
+ * are passed as separate argv entries, so hostile input like
+ * "migrate; rm -rf /" is passed to artisan as a single argument and rejected
+ * by artisan, not executed by a shell.
+ */
+export function runArtisan(subcommand: string | string[]): string {
+  const { phpPath, projectPath } = getConfig()
+  // Tokenize the subcommand string without a shell, so that e.g.
+  // `make:model Foo --resource` becomes ["make:model", "Foo", "--resource"].
+  const extra = Array.isArray(subcommand) ? subcommand : tokenizeCommand(subcommand)
+  logger.debug("running artisan", { subcommand: extra })
+  return runCommand([phpPath, "artisan", ...extra], { cwd: projectPath })
+}
+
+/**
+ * Run a tinker script. The PHP code is passed as a single argv element via
+ * `--execute=<script>`, never interpolated into a shell string. This makes
+ * quoting issues and shell injection impossible; any quotes or `$` in the
+ * script go straight to PHP.
+ */
 export function runTinker(script: string): string {
-  const { phpPath } = getConfig()
-  const escaped = script.replace(/'/g, "'\\''")
+  const { phpPath, projectPath } = getConfig()
   logger.debug("running tinker", { scriptLength: script.length })
-  return runCommand(`${phpPath} artisan tinker --execute='${escaped}'`)
+  return runCommand([phpPath, "artisan", "tinker", `--execute=${script}`], { cwd: projectPath })
 }

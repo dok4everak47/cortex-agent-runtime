@@ -6,7 +6,6 @@
  *  - projectContext / contextSource：项目全局聚合（复用已迁移的分析器）
  *  - intentPlanner：不迁移（pi 本身就是 LLM，自然语言→计划可由 agent 直接完成；说明见 index.ts）
  */
-import { execSync } from "node:child_process";
 import {
   existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync,
 } from "node:fs";

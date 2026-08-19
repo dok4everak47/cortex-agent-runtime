@@ -5,7 +5,6 @@
  * migrationAnalyzer / composerAnalyzer / frontendScanner
  * 签名约定：(params, rt) => string，错误以 throw 表达；纯文件解析工具只接收 projectPath。
  */
-import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { LaravelRuntime } from "./runtime";

@@ -1,68 +1,66 @@
-import { describe, it, mock, before } from "node:test"
-import assert from "node:assert"
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const { mockOutput } = vi.hoisted(() => ({ mockOutput: { value: "Created: {cmd}" } }));
+
+vi.mock("../domains/laravel/mcp.js", () => ({
+  runArtisan: (cmd: string) => mockOutput.value.replace("{cmd}", cmd),
+  getLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
+}));
+
+import { executeMakeController } from "../domains/laravel/tools/make-controller.js";
 
 describe("makeController", () => {
-  let mockOutput: string
+  beforeEach(() => {
+    mockOutput.value = "Created: {cmd}";
+  });
 
-  before(() => {
-    mockOutput = "Created: {cmd}"
-    mock.module("../domains/laravel/mcp.js", {
-      exports: {
-        runArtisan: (cmd: string) => mockOutput.replace("{cmd}", cmd),
-        getLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-      },
-    })
-  })
+  it("creates controller with just name", () => {
+    const result = executeMakeController({ name: "UserController" });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("make:controller UserController");
+  });
 
-  it("creates controller with just name", async () => {
-    const { executeMakeController } = await import("../domains/laravel/tools/make-controller.js")
-    const result = executeMakeController({ name: "UserController" })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("make:controller UserController"))
-  })
+  it("adds --resource flag when resource is true", () => {
+    const result = executeMakeController({ name: "UserController", resource: true });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("--resource");
+  });
 
-  it("adds --resource flag when resource is true", async () => {
-    const { executeMakeController } = await import("../domains/laravel/tools/make-controller.js")
-    const result = executeMakeController({ name: "UserController", resource: true })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("--resource"))
-  })
+  it("adds --api flag when api is true", () => {
+    const result = executeMakeController({ name: "UserController", resource: true, api: true });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("--api");
+  });
 
-  it("adds --api flag when api is true", async () => {
-    const { executeMakeController } = await import("../domains/laravel/tools/make-controller.js")
-    const result = executeMakeController({ name: "UserController", resource: true, api: true })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("--api"))
-  })
+  it("adds --model flag when model is specified", () => {
+    const result = executeMakeController({ name: "UserController", resource: true, model: "User" });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("--model=User");
+  });
 
-  it("adds --model flag when model is specified", async () => {
-    const { executeMakeController } = await import("../domains/laravel/tools/make-controller.js")
-    const result = executeMakeController({ name: "UserController", resource: true, model: "User" })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("--model=User"))
-  })
+  it("composes resource with model and api flags", () => {
+    const result = executeMakeController({
+      name: "ApiUserController",
+      resource: true,
+      model: "User",
+      api: true,
+    });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("--model=User");
+    expect(result.content[0].text).toContain("--api");
+    expect(result.content[0].text).not.toContain("--resource");
+  });
 
-  it("composes resource with model and api flags", async () => {
-    const { executeMakeController } = await import("../domains/laravel/tools/make-controller.js")
-    const result = executeMakeController({ name: "ApiUserController", resource: true, model: "User", api: true })
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("--model=User"))
-    assert.ok(result.content[0].text.includes("--api"))
-    assert.ok(!result.content[0].text.includes("--resource"))
-  })
+  it("returns error for missing name", () => {
+    const result = executeMakeController({});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("name");
+  });
 
-  it("returns error for missing name", async () => {
-    const { executeMakeController } = await import("../domains/laravel/tools/make-controller.js")
-    const result = executeMakeController({})
-    assert.ok(result.isError)
-    assert.ok(result.content[0].text.includes("name"))
-  })
-
-  it("falls back for empty output", async () => {
-    mockOutput = ""
-    const { executeMakeController } = await import("../domains/laravel/tools/make-controller.js")
-    const result = executeMakeController({ name: "PostController" })
-    assert.equal(result.isError, false)
-    assert.equal(result.content[0].text, "Controller created successfully.")
-  })
-})
+  it("falls back for empty output", () => {
+    mockOutput.value = "";
+    const result = executeMakeController({ name: "PostController" });
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toBe("Controller created successfully.");
+  });
+});

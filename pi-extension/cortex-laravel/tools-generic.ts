@@ -2,7 +2,7 @@
  * cortex-laravel 通用域工具（迁移自 src/domains/generic/ + src/core/）：
  * gitStatus / fileSearch / projectTree / listRoles / toolStats
  */
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, statSync, type Stats } from "node:fs";
 import { join } from "node:path";
 
@@ -86,9 +86,10 @@ export function collectPattern(root: string, pattern: string): string[] {
 // ── gitStatus（迁移自 domains/generic/tools/git-status.ts） ──────
 export function executeGitStatus(projectPath: string): string {
   try {
-    const output = execSync("git status --short --branch", {
+    const output = execFileSync("git", ["status", "--short", "--branch"], {
       cwd: projectPath,
       encoding: "utf-8",
+      windowsHide: true,
     }).trim();
     return output || "(clean working tree)";
   } catch (err) {

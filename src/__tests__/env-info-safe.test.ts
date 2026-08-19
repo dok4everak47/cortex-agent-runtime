@@ -1,69 +1,64 @@
-import { describe, it, mock, before, after } from "node:test"
-import assert from "node:assert"
-import { mkdtempSync, writeFileSync, rmSync, existsSync } from "fs"
-import { join } from "path"
-import { tmpdir } from "os"
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { mkdtempSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+const tmpDir = mkdtempSync(join(tmpdir(), "envinfo-test-"));
+writeFileSync(
+  join(tmpDir, ".env"),
+  [
+    "APP_NAME=Laravel",
+    "APP_KEY=base64:abc123",
+    "DB_PASSWORD=secret",
+    "DB_HOST=localhost",
+    "MAIL_PASSWORD=pass123",
+    "MAIL_USERNAME=admin@example.com",
+    "APP_DEBUG=true",
+    "STRIPE_SECRET=sk_test_xxx",
+    "SESSION_DRIVER=file",
+  ].join("\n"),
+);
+
+vi.mock("../domains/laravel/mcp.js", () => ({
+  getConfig: () => ({ projectPath: tmpDir, phpPath: "php" }),
+  getLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
+}));
+
+import { executeEnvInfoSafe } from "../domains/laravel/tools/env-info-safe.js";
+
+afterAll(() => {
+  rmSync(tmpDir, { recursive: true, force: true });
+});
 
 describe("envInfoSafe", () => {
-  let tmpDir: string
+  it("filters sensitive values from .env", () => {
+    const result = executeEnvInfoSafe();
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("APP_NAME=Laravel");
+    expect(result.content[0].text).toContain("DB_HOST=localhost");
+    expect(result.content[0].text).toContain("APP_DEBUG=true");
+    expect(result.content[0].text).toContain("MAIL_USERNAME=admin@example.com");
+    expect(result.content[0].text).toContain("SESSION_DRIVER=file");
+  });
 
-  before(() => {
-    tmpDir = mkdtempSync(join(tmpdir(), "envinfo-test-"))
-    writeFileSync(join(tmpDir, ".env"), [
-      "APP_NAME=Laravel",
-      "APP_KEY=base64:abc123",
-      "DB_PASSWORD=secret",
-      "DB_HOST=localhost",
-      "MAIL_PASSWORD=pass123",
-      "MAIL_USERNAME=admin@example.com",
-      "APP_DEBUG=true",
-      "STRIPE_SECRET=sk_test_xxx",
-      "SESSION_DRIVER=file",
-    ].join("\n"))
+  it("redacts APP_KEY, DB_PASSWORD, and SECRET values", () => {
+    const result = executeEnvInfoSafe();
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("APP_KEY=[REDACTED]");
+    expect(result.content[0].text).toContain("DB_PASSWORD=[REDACTED]");
+    expect(result.content[0].text).toContain("MAIL_PASSWORD=[REDACTED]");
+    expect(result.content[0].text).toContain("STRIPE_SECRET=[REDACTED]");
+    expect(result.content[0].text).not.toContain("base64:abc123");
+    expect(result.content[0].text).not.toContain("secret");
+    expect(result.content[0].text).not.toContain("pass123");
+    expect(result.content[0].text).not.toContain("sk_test_xxx");
+  });
 
-    mock.module("../domains/laravel/mcp.js", {
-      exports: {
-        getConfig: () => ({ projectPath: tmpDir, phpPath: "php" }),
-        getLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-      },
-    })
-  })
-
-  after(() => {
-    rmSync(tmpDir, { recursive: true, force: true })
-  })
-
-  it("filters sensitive values from .env", async () => {
-    const { executeEnvInfoSafe } = await import("../domains/laravel/tools/env-info-safe.js")
-    const result = executeEnvInfoSafe()
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("APP_NAME=Laravel"))
-    assert.ok(result.content[0].text.includes("DB_HOST=localhost"))
-    assert.ok(result.content[0].text.includes("APP_DEBUG=true"))
-    assert.ok(result.content[0].text.includes("MAIL_USERNAME=admin@example.com"))
-    assert.ok(result.content[0].text.includes("SESSION_DRIVER=file"))
-  })
-
-  it("redacts APP_KEY, DB_PASSWORD, and SECRET values", async () => {
-    const { executeEnvInfoSafe } = await import("../domains/laravel/tools/env-info-safe.js")
-    const result = executeEnvInfoSafe()
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("APP_KEY=[REDACTED]"))
-    assert.ok(result.content[0].text.includes("DB_PASSWORD=[REDACTED]"))
-    assert.ok(result.content[0].text.includes("MAIL_PASSWORD=[REDACTED]"))
-    assert.ok(result.content[0].text.includes("STRIPE_SECRET=[REDACTED]"))
-    assert.ok(!result.content[0].text.includes("base64:abc123"))
-    assert.ok(!result.content[0].text.includes("secret"))
-    assert.ok(!result.content[0].text.includes("pass123"))
-    assert.ok(!result.content[0].text.includes("sk_test_xxx"))
-  })
-
-  it("returns error when .env file is missing", async () => {
-    rmSync(join(tmpDir, ".env"))
-    assert.ok(!existsSync(join(tmpDir, ".env")))
-    const { executeEnvInfoSafe } = await import("../domains/laravel/tools/env-info-safe.js")
-    const result = executeEnvInfoSafe()
-    assert.ok(result.isError)
-    assert.ok(result.content[0].text.includes(".env file not found"))
-  })
-})
+  it("returns error when .env file is missing", () => {
+    rmSync(join(tmpDir, ".env"));
+    expect(existsSync(join(tmpDir, ".env"))).toBe(false);
+    const result = executeEnvInfoSafe();
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(".env file not found");
+  });
+});

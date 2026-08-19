@@ -1,67 +1,66 @@
-import { describe, it, mock, before, after } from "node:test"
-import assert from "node:assert"
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync } from "fs"
-import { join } from "path"
-import { tmpdir } from "os"
+import { describe, it, expect, vi, afterAll } from "vitest";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 const FIXTURE = {
-  laravel: { version: "v", phpVersion: "p", environment: "local", debug: false, database: { driver: "", name: "" }, framework: "Laravel" },
+  laravel: {
+    version: "v",
+    phpVersion: "p",
+    environment: "local",
+    debug: false,
+    database: { driver: "", name: "" },
+    framework: "Laravel",
+  },
   app: { name: "App", url: "" },
-  models: [],
-  tables: [],
-  routes: { count: 0, named: [], groups: [] },
-  packages: { production: [], dev: [] },
-  frontend: [],
+  models: [] as string[],
+  tables: [] as string[],
+  routes: { count: 0, named: [] as string[], groups: [] as string[] },
+  packages: { production: [] as string[], dev: [] as string[] },
+  frontend: [] as string[],
   structure: { controllers: 0, views: 0, migrations: 0, tests: 0 },
   source: "realtime",
-}
+};
+
+const tmpDir = mkdtempSync(join(tmpdir(), "ctx-manager-"));
+const state = vi.hoisted(() => ({ buildCalls: 0 }));
+
+vi.mock("../domains/laravel/context/builder.js", () => ({
+  getContext: async () => {
+    state.buildCalls++;
+    return { ...FIXTURE, builtAt: Date.now() };
+  },
+}));
+
+import { ContextManager } from "../domains/laravel/context/context-manager.js";
+
+afterAll(() => {
+  rmSync(tmpDir, { recursive: true, force: true });
+});
 
 describe("ContextManager", () => {
-  let tmpDir: string
-  let buildCalls = 0
-
-  before(async () => {
-    tmpDir = mkdtempSync(join(tmpdir(), "ctx-manager-"))
-
-    mock.module("../domains/laravel/context/builder.js", {
-      exports: {
-        getContext: async () => {
-          buildCalls++
-          return { ...FIXTURE, builtAt: Date.now() }
-        },
-      },
-    })
-  })
-
-  after(() => {
-    rmSync(tmpDir, { recursive: true, force: true })
-  })
-
   it("delegates to the module-based getContext", async () => {
-    const { ContextManager } = await import("../domains/laravel/context/context-manager.js")
-    const ctx = await new ContextManager().getContext(tmpDir)
-    assert.equal(ctx.source, "realtime")
-    assert.equal(buildCalls, 1)
-  })
+    const ctx = await new ContextManager().getContext(tmpDir);
+    expect(ctx.source).toBe("realtime");
+    expect(state.buildCalls).toBe(1);
+  });
 
   it("force rebuild clears the module cache directory before building", async () => {
-    const { ContextManager } = await import("../domains/laravel/context/context-manager.js")
-    mkdirSync(join(tmpDir, ".mcp", "context"), { recursive: true })
-    writeFileSync(join(tmpDir, ".mcp", "context", "models.json"), "{}")
-    assert.ok(existsSync(join(tmpDir, ".mcp", "context", "models.json")))
+    mkdirSync(join(tmpDir, ".mcp", "context"), { recursive: true });
+    writeFileSync(join(tmpDir, ".mcp", "context", "models.json"), "{}");
+    expect(existsSync(join(tmpDir, ".mcp", "context", "models.json"))).toBe(true);
 
-    await new ContextManager().getContext(tmpDir, true)
-    assert.equal(existsSync(join(tmpDir, ".mcp", "context", "models.json")), false)
-    assert.equal(buildCalls, 2)
-  })
+    await new ContextManager().getContext(tmpDir, true);
+    expect(existsSync(join(tmpDir, ".mcp", "context", "models.json"))).toBe(false);
+    expect(state.buildCalls).toBe(2);
+  });
 
-  it("invalidate clears the whole module cache directory", async () => {
-    const { ContextManager } = await import("../domains/laravel/context/context-manager.js")
-    mkdirSync(join(tmpDir, ".mcp", "context"), { recursive: true })
-    writeFileSync(join(tmpDir, ".mcp", "context", "routes.json"), "{}")
-    assert.ok(existsSync(join(tmpDir, ".mcp", "context", "routes.json")))
+  it("invalidate clears the whole module cache directory", () => {
+    mkdirSync(join(tmpDir, ".mcp", "context"), { recursive: true });
+    writeFileSync(join(tmpDir, ".mcp", "context", "routes.json"), "{}");
+    expect(existsSync(join(tmpDir, ".mcp", "context", "routes.json"))).toBe(true);
 
-    new ContextManager().invalidate(tmpDir)
-    assert.equal(existsSync(join(tmpDir, ".mcp", "context")), false)
-  })
-})
+    new ContextManager().invalidate(tmpDir);
+    expect(existsSync(join(tmpDir, ".mcp", "context"))).toBe(false);
+  });
+});

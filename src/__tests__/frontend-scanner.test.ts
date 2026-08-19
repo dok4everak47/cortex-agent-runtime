@@ -1,72 +1,62 @@
-import { describe, it, mock, before, after } from "node:test"
-import assert from "node:assert"
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "fs"
-import { join } from "path"
-import { tmpdir } from "os"
+import { describe, it, expect, vi, afterAll } from "vitest";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+const tmpDir = mkdtempSync(join(tmpdir(), "frontend-test-"));
+mkdirSync(join(tmpDir, "resources", "views", "admin"), { recursive: true });
+mkdirSync(join(tmpDir, "resources", "js"), { recursive: true });
+mkdirSync(join(tmpDir, "resources", "css"), { recursive: true });
+writeFileSync(join(tmpDir, "resources", "views", "index.blade.php"), "");
+writeFileSync(join(tmpDir, "resources", "views", "show.blade.php"), "");
+writeFileSync(join(tmpDir, "resources", "views", "admin", "dashboard.blade.php"), "");
+writeFileSync(join(tmpDir, "resources", "js", "app.js"), "");
+writeFileSync(join(tmpDir, "resources", "css", "app.css"), "");
+
+vi.mock("../domains/laravel/mcp.js", () => ({
+  getConfig: () => ({ projectPath: tmpDir, phpPath: "php" }),
+  getLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
+}));
+
+import { executeFrontendScanner } from "../domains/laravel/tools/frontend-scanner.js";
+
+afterAll(() => {
+  rmSync(tmpDir, { recursive: true, force: true });
+});
 
 describe("frontendScanner", () => {
-  let tmpDir: string
+  it("scans resources directory tree", () => {
+    const result = executeFrontendScanner();
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("Views");
+    expect(result.content[0].text).toContain("JS");
+    expect(result.content[0].text).toContain("CSS");
+  });
 
-  before(() => {
-    tmpDir = mkdtempSync(join(tmpdir(), "frontend-test-"))
-    mkdirSync(join(tmpDir, "resources", "views", "admin"), { recursive: true })
-    mkdirSync(join(tmpDir, "resources", "js"), { recursive: true })
-    mkdirSync(join(tmpDir, "resources", "css"), { recursive: true })
-    writeFileSync(join(tmpDir, "resources", "views", "index.blade.php"), "")
-    writeFileSync(join(tmpDir, "resources", "views", "show.blade.php"), "")
-    writeFileSync(join(tmpDir, "resources", "views", "admin", "dashboard.blade.php"), "")
-    writeFileSync(join(tmpDir, "resources", "js", "app.js"), "")
-    writeFileSync(join(tmpDir, "resources", "css", "app.css"), "")
+  it("includes view files in output", () => {
+    const result = executeFrontendScanner();
+    expect(result.content[0].text).toContain("index.blade.php");
+    expect(result.content[0].text).toContain("show.blade.php");
+  });
 
-    mock.module("../domains/laravel/mcp.js", {
-      exports: {
-        getConfig: () => ({ projectPath: tmpDir, phpPath: "php" }),
-        getLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-      },
-    })
-  })
+  it("handles nested directories", () => {
+    const result = executeFrontendScanner();
+    expect(result.content[0].text).toContain("admin/");
+    expect(result.content[0].text).toContain("dashboard.blade.php");
+  });
 
-  after(() => {
-    rmSync(tmpDir, { recursive: true, force: true })
-  })
+  it("shows empty message for missing sections", () => {
+    rmSync(join(tmpDir, "resources", "js"), { recursive: true, force: true });
+    rmSync(join(tmpDir, "resources", "css"), { recursive: true, force: true });
+    const result = executeFrontendScanner();
+    expect(result.isError).toBe(false);
+    expect(result.content[0].text).toContain("(empty or not found)");
+  });
 
-  it("scans resources directory tree", async () => {
-    const { executeFrontendScanner } = await import("../domains/laravel/tools/frontend-scanner.js")
-    const result = executeFrontendScanner()
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("Views"))
-    assert.ok(result.content[0].text.includes("JS"))
-    assert.ok(result.content[0].text.includes("CSS"))
-  })
-
-  it("includes view files in output", async () => {
-    const { executeFrontendScanner } = await import("../domains/laravel/tools/frontend-scanner.js")
-    const result = executeFrontendScanner()
-    assert.ok(result.content[0].text.includes("index.blade.php"))
-    assert.ok(result.content[0].text.includes("show.blade.php"))
-  })
-
-  it("handles nested directories", async () => {
-    const { executeFrontendScanner } = await import("../domains/laravel/tools/frontend-scanner.js")
-    const result = executeFrontendScanner()
-    assert.ok(result.content[0].text.includes("admin/"))
-    assert.ok(result.content[0].text.includes("dashboard.blade.php"))
-  })
-
-  it("shows empty message for missing sections", async () => {
-    rmSync(join(tmpDir, "resources", "js"), { recursive: true, force: true })
-    rmSync(join(tmpDir, "resources", "css"), { recursive: true, force: true })
-    const { executeFrontendScanner } = await import("../domains/laravel/tools/frontend-scanner.js")
-    const result = executeFrontendScanner()
-    assert.equal(result.isError, false)
-    assert.ok(result.content[0].text.includes("(empty or not found)"))
-  })
-
-  it("returns error when resources/ directory is missing", async () => {
-    rmSync(join(tmpDir, "resources"), { recursive: true, force: true })
-    const { executeFrontendScanner } = await import("../domains/laravel/tools/frontend-scanner.js")
-    const result = executeFrontendScanner()
-    assert.ok(result.isError)
-    assert.ok(result.content[0].text.includes("not found"))
-  })
-})
+  it("returns error when resources/ directory is missing", () => {
+    rmSync(join(tmpDir, "resources"), { recursive: true, force: true });
+    const result = executeFrontendScanner();
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("not found");
+  });
+});

@@ -1,59 +1,66 @@
-import { describe, it, mock, before } from "node:test"
-import assert from "node:assert"
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("../domains/laravel/mcp.js", () => ({
+  getConfig: () => ({ projectPath: "/tmp/fake", phpPath: "php" }),
+  getLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
+}));
+
+vi.mock("../domains/laravel/context/context-manager.js", () => ({
+  contextManager: {
+    getContext: async (_projectPath: string, force: boolean) => ({
+      laravel: {
+        version: "v",
+        phpVersion: "p",
+        environment: "local",
+        debug: false,
+        database: { driver: "", name: "" },
+        framework: "Laravel",
+      },
+      app: { name: "App", url: "" },
+      models: [],
+      tables: [],
+      routes: { count: 0, named: [], groups: [] },
+      packages: { production: [], dev: [] },
+      frontend: [],
+      structure: { controllers: 0, views: 0, migrations: 0, tests: 0 },
+      builtAt: 456,
+      source: force ? "realtime" : "cache",
+      sourceByModule: force
+        ? {
+            project: "realtime",
+            models: "realtime",
+            routes: "realtime",
+            schema: "realtime",
+            packages: "realtime",
+          }
+        : { project: "cache", models: "cache", routes: "cache", schema: "cache", packages: "cache" },
+    }),
+  },
+}));
+
+import { executeContextSource } from "../domains/laravel/tools/context-source.js";
 
 describe("contextSource tool", () => {
-  before(() => {
-    mock.module("../domains/laravel/mcp.js", {
-      exports: {
-        getConfig: () => ({ projectPath: "/tmp/fake", phpPath: "php" }),
-        getLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-      },
-    })
-    mock.module("../domains/laravel/context/context-manager.js", {
-      exports: {
-        contextManager: {
-          getContext: async (_projectPath: string, force: boolean) => ({
-            laravel: { version: "v", phpVersion: "p", environment: "local", debug: false, database: { driver: "", name: "" }, framework: "Laravel" },
-            app: { name: "App", url: "" },
-            models: [],
-            tables: [],
-            routes: { count: 0, named: [], groups: [] },
-            packages: { production: [], dev: [] },
-            frontend: [],
-            structure: { controllers: 0, views: 0, migrations: 0, tests: 0 },
-            builtAt: 456,
-            source: force ? "realtime" : "cache",
-            sourceByModule: force
-              ? { project: "realtime", models: "realtime", routes: "realtime", schema: "realtime", packages: "realtime" }
-              : { project: "cache", models: "cache", routes: "cache", schema: "cache", packages: "cache" },
-          }),
-        },
-      },
-    })
-  })
-
   it("reports per-module sources without forcing", async () => {
-    const { executeContextSource } = await import("../domains/laravel/tools/context-source.js")
-    const result = await executeContextSource({})
-    assert.equal(result.isError, false)
-    const parsed = JSON.parse(result.content[0].text)
-    assert.deepEqual(parsed.modules, {
+    const result = await executeContextSource({});
+    expect(result.isError).toBe(false);
+    const parsed = JSON.parse(result.content[0].text);
+    expect(parsed.modules).toEqual({
       project: "cache",
       models: "cache",
       routes: "cache",
       schema: "cache",
       packages: "cache",
-    })
-    assert.equal(parsed.overall, "cache")
-    assert.equal(parsed.builtAt, 456)
-  })
+    });
+    expect(parsed.overall).toBe("cache");
+    expect(parsed.builtAt).toBe(456);
+  });
 
   it("reports realtime sources when force is set", async () => {
-    const { executeContextSource } = await import("../domains/laravel/tools/context-source.js")
-    const result = await executeContextSource({ force: true })
-    assert.equal(result.isError, false)
-    const parsed = JSON.parse(result.content[0].text)
-    assert.equal(parsed.modules.models, "realtime")
-    assert.equal(parsed.overall, "realtime")
-  })
-})
+    const result = await executeContextSource({ force: true });
+    expect(result.isError).toBe(false);
+    const parsed = JSON.parse(result.content[0].text);
+    expect(parsed.modules.models).toBe("realtime");
+    expect(parsed.overall).toBe("realtime");
+  });
+});
