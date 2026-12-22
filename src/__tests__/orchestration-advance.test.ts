@@ -341,3 +341,48 @@ describe("orchestration advance (taskAccept/taskAdvance/doMerge)", () => {
     });
   });
 });
+
+// 回归：空 verify 不是「全过」。
+// 修复前 `[].every((r) => r.exitCode === 0)` 恒为 true，于是从未验证过的任务
+// 会被判定通过并一路 accept / commit / push。
+describe("verification gate: empty verify must not pass", () => {
+  it("taskAccept rejects a task with no verify entries", async () => {
+    const p = freshDir();
+    await writeTask(p, verifyingTask("task-empty", "Feature X", { verify: [] }));
+    const { executeTaskAccept } = await import(
+      "../domains/orchestration/tools/task-accept.js"
+    );
+    const res = await executeTaskAccept({ taskId: "task-empty" });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("未声明任何验证步骤");
+    expect((await readTask(p, "task-empty"))?.status).toBe("VERIFYING");
+  });
+
+  it("taskAdvance blocks a task with no verify entries and makes no commit", async () => {
+    const p = freshDir();
+    await writeTask(p, verifyingTask("task-empty", "Feature X", { verify: [] }));
+    const before = gitLog(p, "%s");
+    const { executeTaskAdvance } = await import(
+      "../domains/orchestration/tools/task-advance.js"
+    );
+    const res = await executeTaskAdvance({ taskId: "task-empty", noPush: true });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("未声明任何验证步骤");
+    expect((await readTask(p, "task-empty"))?.status).toBe("VERIFYING");
+    expect(gitLog(p, "%s")).toBe(before);
+  });
+
+  it("still accepts a task whose single verify entry passed", async () => {
+    const p = freshDir();
+    await writeTask(
+      p,
+      verifyingTask("task-ok", "Feature Y", { verify: [{ command: "npm test", exitCode: 0 }] }),
+    );
+    const { executeTaskAccept } = await import(
+      "../domains/orchestration/tools/task-accept.js"
+    );
+    const res = await executeTaskAccept({ taskId: "task-ok" });
+    expect(res.isError).toBe(false);
+    expect((await readTask(p, "task-ok"))?.status).toBe("ACCEPTED");
+  });
+});

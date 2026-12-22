@@ -35,7 +35,7 @@ const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: "taskAccept",
-    description: "接受当前/指定任务: VERIFYING + verify 全过 → ACCEPTED (by=human); 状态不对或验证未全过 → 明确报错。",
+    description: "接受当前/指定任务: VERIFYING + verify 至少一条且全过 → ACCEPTED (by=human); 状态不对、verify 为空或验证未全过 → 明确报错。",
     inputSchema: {
       type: "object",
       properties: {

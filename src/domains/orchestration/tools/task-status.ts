@@ -4,6 +4,7 @@ import { getConfig } from "../../../core/mcp.js"
 import { success, failure } from "../../../core/tool-helper.js"
 import { readAllTasks, type TaskRecord } from "../state/task-store.js"
 import { TERMINAL, type TaskStatus } from "../state/state-machine.js"
+import { verifyOutcome } from "../state/verify.js"
 
 const NEXT_STEP: Record<string, string> = {
   CREATED: "未开始",
@@ -45,8 +46,8 @@ export function deriveState(task: Partial<TaskRecord>): string {
   if (status === "FAILED" || status === "CANCELLED") return "BLOCKED"
   if (status === "VERIFYING") {
     if (staleInfo(task)) return "STALE"
-    const verify = Array.isArray(task.verify) ? task.verify : []
-    return verify.every((r) => r.exitCode === 0) ? "WAITING_HUMAN" : "BLOCKED"
+    // 空 verify 归为 BLOCKED：没验证过的任务不该显示成「等人确认」
+    return verifyOutcome(task.verify) === "passed" ? "WAITING_HUMAN" : "BLOCKED"
   }
   if (status === "ACCEPTED" || status === "CREATED") return staleInfo(task) ? "STALE" : "WAITING_HUMAN"
   if (status === "PLANNING" || status === "IMPLEMENTING" || status === "REVIEWING") {

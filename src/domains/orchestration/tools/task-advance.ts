@@ -4,6 +4,7 @@ import { approvalDecision, loadApprovalPolicy } from "../state/approval.js"
 import { transition } from "../state/state-machine.js"
 import { doMerge } from "../state/task-merge.js"
 import { currentTask, readTask, type TaskRecord } from "../state/task-store.js"
+import { verifyOutcome } from "../state/verify.js"
 
 async function resolveTask(cwd: string, taskId?: string): Promise<TaskRecord | null> {
   if (taskId) return readTask(cwd, taskId)
@@ -47,8 +48,16 @@ export async function executeTaskAdvance(args: { taskId?: string; noPush?: boole
     }
 
     if (task.status === "VERIFYING") {
-      const verify = Array.isArray(task.verify) ? task.verify : []
-      if (!verify.every((r) => r.exitCode === 0)) {
+      const outcome = verifyOutcome(task.verify)
+      // 空 verify 不是「全过」，是「没验证过」。放行它等于把整个验证闸门关掉，
+      // 后面还会自动 commit 甚至 push，所以这里必须明确拦下。
+      if (outcome === "missing") {
+        return failure(
+          toolName,
+          new Error(`${task.id} 未声明任何验证步骤 (verify 为空, BLOCKED), 先记录验证结果再推进`),
+        )
+      }
+      if (outcome === "failed") {
         return failure(toolName, new Error(`${task.id} 验证未全过 (BLOCKED), 需修复后重试`))
       }
       // 审批策略闸门: 仅对有 plan 的任务生效; 无 plan (旧任务) 保持自动推进 (向后兼容)
