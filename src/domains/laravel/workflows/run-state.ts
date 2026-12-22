@@ -1,6 +1,7 @@
 import { execFileSync } from "child_process"
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "fs"
 import { dirname, join } from "path"
+import { isSafeSegment, resolveInsideRoot } from "../../../core/paths.js"
 
 export type StepStatus = "pending" | "running" | "success" | "failed" | "skipped"
 
@@ -70,7 +71,11 @@ export class RunStateStore {
   }
 
   private fileFor(id: string): string {
-    return join(this.baseDir, `${id}.json`)
+    // runId 直接拼进路径：`../../secret` 会读到项目外任意 .json。
+    if (!isSafeSegment(id)) {
+      throw new Error(`invalid run id: ${JSON.stringify(id)}`)
+    }
+    return resolveInsideRoot(this.baseDir, `${id}.json`)
   }
 
   save(record: RunRecord): void {
@@ -142,9 +147,15 @@ export class RunStateStore {
   }
 
   get(id: string): RunRecord | null {
-    if (!existsSync(this.fileFor(id))) return null
+    let file: string
     try {
-      return JSON.parse(readFileSync(this.fileFor(id), "utf-8")) as RunRecord
+      file = this.fileFor(id)
+    } catch {
+      return null
+    }
+    if (!existsSync(file)) return null
+    try {
+      return JSON.parse(readFileSync(file, "utf-8")) as RunRecord
     } catch {
       return null
     }
@@ -218,7 +229,14 @@ export function rollbackRun(projectPath: string, runId: string): RunRecord {
 
   let deleted = 0
   for (const file of [...run.artifacts].reverse()) {
-    const abs = join(projectPath, file)
+    let abs: string
+    try {
+      abs = resolveInsideRoot(projectPath, file)
+    } catch {
+      // artifacts 里混进 `../x` 时不能照删——那是项目外的文件。
+      leftInPlace.push(file)
+      continue
+    }
     if (!existsSync(abs)) continue
     // 兜底：git 跟踪的文件不可能是本次新建的，不删。
     if (isGitTracked(projectPath, file)) {
