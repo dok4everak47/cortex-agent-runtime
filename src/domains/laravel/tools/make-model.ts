@@ -6,7 +6,8 @@ function buildFlags(args: Record<string, unknown>): string {
   if (args.migration) flags.push("-m")
   if (args.factory) flags.push("-f")
   if (args.seed) flags.push("-s")
-  return flags.join("")
+  // 之前是 join("")，三个 flag 会拼成 `-m-f-s`，artisan 无法识别。
+  return flags.join(" ")
 }
 
 export function executeMakeModel(args: Record<string, unknown>) {
