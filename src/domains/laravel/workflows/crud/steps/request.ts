@@ -1,12 +1,13 @@
 import { readFileSync, writeFileSync, existsSync } from "fs"
-import { resolveInside } from "../planner.js"
+import { pluralize, resolveInside } from "../planner.js"
 import { join } from "path"
 import { runArtisan } from "../../../mcp.js"
 import type { FieldDef, StepResult } from "../planner.js"
 
 function getValidationRule(field: FieldDef): string {
   const { name, type } = field
-  const relatedTable = name.endsWith("_id") ? name.replace(/_id$/, "s") : name.replace(/_id$/, "") + "s"
+  // `category_id` 直接加 s 会得到 `categorys`，exists 规则永远匹配不到表。
+  const relatedTable = pluralize(name.replace(/_id$/, ""))
   switch (type) {
     case "string": return `            '${name}' => 'required|string|max:255',`
     case "text": return `            '${name}' => 'required|string',`

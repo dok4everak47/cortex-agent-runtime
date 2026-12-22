@@ -3,11 +3,17 @@ import { join } from "path"
 import { runArtisan } from "../../../mcp.js"
 import type { FieldDef, StepResult } from "../planner.js"
 
-function findMigrationFile(projectPath: string, table: string): string | null {
+/**
+ * 找出 artisan 刚生成的那个迁移文件。
+ *
+ * 文件名来自**传入的迁移名**（`create_<entityPlural>_table`），不是 `--create=`
+ * 的表名——`--create` 只影响文件里的 `Schema::create(...)`。之前按 `table` 找，
+ * 一旦自定义表名与实体复数不同就永远找不到，步骤失败，生成的文件还成了孤儿。
+ */
+function findMigrationFile(projectPath: string, migrationName: string): string | null {
   const dir = join(projectPath, "database", "migrations")
   if (!existsSync(dir)) return null
-  const pattern = `create_${table}_table`
-  const files = readdirSync(dir).filter(f => f.includes(pattern))
+  const files = readdirSync(dir).filter(f => f.includes(migrationName))
   if (files.length === 0) return null
   files.sort().reverse()
   return join(dir, files[0])
@@ -47,8 +53,9 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
     return { status: "skipped", error: `Migration for table '${table}' already exists` }
   }
 
-  const output = runArtisan(`make:migration create_${entityPlural}_table --create=${table}`)
-  const migrationFile = findMigrationFile(projectPath, table)
+  const migrationName = `create_${entityPlural}_table`
+  const output = runArtisan(`make:migration ${migrationName} --create=${table}`)
+  const migrationFile = findMigrationFile(projectPath, migrationName)
 
   if (!migrationFile) {
     const msg = `Could not find migration file for table '${table}'`

@@ -136,6 +136,9 @@ export type CommandResult = {
  * 于是调用方无法分辨成功与失败——这正是 `test` 步骤永远返回 `done`、
  * 工作流永远报 success 的原因。任何**要据此做判断**的地方都必须用这个版本。
  */
+/** 没有显式超时的命令用这个上限：一条挂住的 artisan 就能锁死整个 MCP 服务。 */
+export const DEFAULT_COMMAND_TIMEOUT_MS = 120_000
+
 export function runCommandResult(command: string | string[], options: RunOptions = {}): CommandResult {
   const { projectPath } = getConfig()
   const cwd = options.cwd ?? projectPath
@@ -152,7 +155,7 @@ export function runCommandResult(command: string | string[], options: RunOptions
     const output = execFileSync(file, args, {
       cwd,
       encoding: "utf-8",
-      timeout: options.timeout,
+      timeout: options.timeout ?? DEFAULT_COMMAND_TIMEOUT_MS,
       env: options.env,
       windowsHide: true,
       maxBuffer: 16 * 1024 * 1024,
@@ -185,7 +188,7 @@ export function runCommand(command: string | string[], options: RunOptions = {})
     const output = execFileSync(file, args, {
       cwd,
       encoding: "utf-8",
-      timeout: options.timeout,
+      timeout: options.timeout ?? DEFAULT_COMMAND_TIMEOUT_MS,
       env: options.env,
       windowsHide: true,
       maxBuffer: 16 * 1024 * 1024,
