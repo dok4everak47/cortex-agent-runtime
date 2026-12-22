@@ -16,3 +16,7 @@ REVIEW.md
 
 # Local Kami font symlinks for PDF rendering (CDN fallback in HTML)
 fonts/
+
+# macOS AppleDouble metadata（从 macOS 拷贝过来会带上，vitest 会把 ._*.test.ts 当测试文件解析）
+._*
+.DS_Store
