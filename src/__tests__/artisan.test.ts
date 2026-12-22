@@ -17,8 +17,12 @@ describe("artisan – isArtisanAllowed (pure function)", () => {
     }
   })
 
-  it("considers only the first word of the command", () => {
-    assert.ok(isArtisanAllowed("migrate --force"))
+  it("checks the arguments too, not just the command name", () => {
+    // 这条以前断言的是 `migrate --force` 被允许 —— 那是把漏洞写成了期望行为。
+    // `isArtisanAllowed` 是「能不能执行」的总闸，命令名与参数都必须过。
+    assert.ok(isArtisanAllowed("migrate"))
+    assert.ok(!isArtisanAllowed("migrate --force"), "危险参数必须被拦下")
+    assert.ok(!isArtisanAllowed('migrate --fo"rce"'), "分词后才成形的 --force 也要拦")
     assert.ok(!isArtisanAllowed("evil --migrate"))
   })
 })
