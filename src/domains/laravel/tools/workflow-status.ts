@@ -72,7 +72,20 @@ export async function executeWorkflowStatus(args: Record<string, unknown>) {
           return failure("workflowStatus", new Error("'runId' is required for action 'rollback'"))
         }
         const run = rollbackRun(projectPath, runId)
-        return success(JSON.stringify({ action, runId, status: run.status, removedArtifacts: run.artifacts.length }, null, 2))
+        return success(
+          JSON.stringify(
+            {
+              action,
+              runId,
+              status: run.status,
+              removedArtifacts: run.rollbackSummary?.deleted ?? run.artifacts.length,
+              restoredFiles: run.rollbackSummary?.restored ?? 0,
+              leftInPlace: run.rollbackSummary?.leftInPlace ?? [],
+            },
+            null,
+            2,
+          ),
+        )
       }
       default:
         return failure("workflowStatus", new Error(`Unknown action '${action}'`))

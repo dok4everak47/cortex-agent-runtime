@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, existsSync } from "fs"
+import { resolveInside } from "../planner.js"
 import { join } from "path"
 import { runArtisan } from "../../../mcp.js"
 import type { FieldDef, StepResult } from "../planner.js"
@@ -22,7 +23,7 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
   const entityPascal = params.entityPascal as string
   const fields = params.fields as FieldDef[]
 
-  const requestFile = join(projectPath, "app", "Http", "Requests", `Store${entityPascal}Request.php`)
+  const requestFile = resolveInside(projectPath, "app", "Http", "Requests", `Store${entityPascal}Request.php`)
   if (!existsSync(requestFile)) {
     runArtisan(`make:request Store${entityPascal}Request`)
   }
@@ -31,7 +32,9 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
     return { status: "failed", error: "Form request file not found" }
   }
 
-  let content = readFileSync(requestFile, "utf-8")
+  const content0 = readFileSync(requestFile, "utf-8")
+  const before = content0
+  let content = content0
   content = content.replace(/return\s+(false|true)\s*;/, "return true;")
 
   if (fields.length > 0) {
@@ -42,7 +45,11 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
     )
   }
 
+  const rel = `app/Http/Requests/Store${entityPascal}Request.php`
+  if (content === before) {
+    return { status: "done", file: rel }
+  }
   writeFileSync(requestFile, content)
 
-  return { status: "done", file: `app/Http/Requests/Store${entityPascal}Request.php` }
+  return { status: "done", file: rel, modifiedFiles: [{ file: rel, before }] }
 }

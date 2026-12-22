@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, existsSync } from "fs"
+import { resolveInside } from "../planner.js"
 import { join } from "path"
 import { runArtisan } from "../../../mcp.js"
 import type { FieldDef, StepResult } from "../planner.js"
@@ -7,7 +8,7 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
   const entityPascal = params.entityPascal as string
   const fields = params.fields as FieldDef[]
 
-  const modelFile = join(projectPath, "app", "Models", `${entityPascal}.php`)
+  const modelFile = resolveInside(projectPath, "app", "Models", `${entityPascal}.php`)
   if (!existsSync(modelFile)) {
     runArtisan(`make:model ${entityPascal}`)
   }
@@ -16,7 +17,10 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
     return { status: "failed", error: `Model file not found at app/Models/${entityPascal}.php` }
   }
 
-  let content = readFileSync(modelFile, "utf-8")
+  const content0 = readFileSync(modelFile, "utf-8")
+  // 改动前原文，供回滚还原（模型文件通常已存在，属于用户自己的代码）
+  const before = content0
+  let content = content0
 
   if (fields.length > 0) {
     if (content.includes("protected $fillable")) {
@@ -52,7 +56,14 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
     }
   }
 
+  if (content === before) {
+    return { status: "done", file: `app/Models/${entityPascal}.php` }
+  }
   writeFileSync(modelFile, content)
 
-  return { status: "done", file: `app/Models/${entityPascal}.php` }
+  return {
+    status: "done",
+    file: `app/Models/${entityPascal}.php`,
+    modifiedFiles: [{ file: `app/Models/${entityPascal}.php`, before }],
+  }
 }

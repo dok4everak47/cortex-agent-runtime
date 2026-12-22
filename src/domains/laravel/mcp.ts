@@ -1,9 +1,18 @@
 import { execFileSync } from "child_process"
 import { existsSync } from "fs"
 import { join } from "path"
-import { getLogger, Logger, LogLevel, runCommand, resolveProjectPath, tokenizeCommand } from "../../core/mcp.js"
+import {
+  getLogger,
+  Logger,
+  LogLevel,
+  runCommand,
+  runCommandResult,
+  resolveProjectPath,
+  tokenizeCommand,
+  type CommandResult,
+} from "../../core/mcp.js"
 
-export { getLogger, Logger, LogLevel, runCommand }
+export { getLogger, Logger, LogLevel, runCommand, runCommandResult, type CommandResult }
 
 const logger = getLogger()
 
@@ -87,6 +96,12 @@ export function runArtisan(subcommand: string | string[]): string {
  * quoting issues and shell injection impossible; any quotes or `$` in the
  * script go straight to PHP.
  */
+/** 与 runArtisan 相同，但保留退出码；需要判断成败时用它。 */
+export function runArtisanResult(command: string): CommandResult {
+  const { phpPath, projectPath } = getConfig()
+  return runCommandResult([phpPath, "artisan", ...tokenizeCommand(command)], { cwd: projectPath })
+}
+
 export function runTinker(script: string): string {
   const { phpPath, projectPath } = getConfig()
   logger.debug("running tinker", { scriptLength: script.length })

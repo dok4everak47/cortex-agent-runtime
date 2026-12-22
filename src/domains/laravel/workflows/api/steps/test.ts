@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from "fs"
 import { join } from "path"
-import { runArtisan } from "../../../mcp.js"
+import { runArtisan, runArtisanResult } from "../../../mcp.js"
 import type { FieldDef } from "../../crud/planner.js"
 import { getTableColumnsFromMigrations, getTestValue } from "../../crud/steps/test.js"
 import type { StepOutput } from "../../run-plan.js"
@@ -114,12 +114,16 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
   const testContent = generateApiTestContent(entityPascal, entitySnake, entityPlural, fields, auth, existingColumns)
   writeFileSync(testFile, testContent)
 
-  let testOutput = ""
-  try {
-    testOutput = runArtisan(`test --filter ${entityPascal}ApiTest`)
-  } catch (err) {
-    testOutput = String(err)
+  const tested = runArtisanResult(`test --filter ${entityPascal}ApiTest`)
+  const rel = `tests/Feature/${entityPascal}ApiTest.php`
+  if (!tested.ok) {
+    return {
+      status: "failed",
+      file: rel,
+      testOutput: tested.output,
+      error: `tests failed for ${entityPascal}ApiTest (exit ${tested.exitCode ?? "signal"})`,
+    }
   }
 
-  return { status: "done", file: `tests/Feature/${entityPascal}ApiTest.php`, testOutput }
+  return { status: "done", file: rel, testOutput: tested.output }
 }

@@ -19,18 +19,27 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
     return { status: "failed", error: "No routes file found (routes/web.php or routes/api.php)" }
   }
 
-  let content = readFileSync(routeFile, "utf-8")
+  const content = readFileSync(routeFile, "utf-8")
+  // 改动前的原文，供回滚还原。
+  const before = content
   const importLine = `use App\\Http\\Controllers\\${entityPascal}Controller;`
   const routeLine = `Route::resource('${entityPlural}', ${entityPascal}Controller::class);`
 
-  if (!content.includes(`Route::resource('${entityPlural}'`)) {
-    if (!content.includes(`use App\\Http\\Controllers\\${entityPascal}Controller`)) {
-      content = content.replace(/(^use\s.*;$)/m, `$1\n${importLine}`)
+  let next = content
+  if (!next.includes(`Route::resource('${entityPlural}'`)) {
+    if (!next.includes(`use App\\Http\\Controllers\\${entityPascal}Controller`)) {
+      next = next.replace(/(^use\s.*;$)/m, `$1\n${importLine}`)
     }
-    content = ensureNewline(content) + `${routeLine}\n`
+    next = ensureNewline(next) + `${routeLine}\n`
   }
 
-  writeFileSync(routeFile, content)
+  const relative = routeFile.replace(projectPath, "").replace(/^\//, "")
+  if (next === content) {
+    // 无实际改动就不必登记快照
+    return { status: "done", file: relative }
+  }
 
-  return { status: "done", file: routeFile.replace(projectPath, "").replace(/^\//, "") }
+  writeFileSync(routeFile, next)
+
+  return { status: "done", file: relative, modifiedFiles: [{ file: relative, before }] }
 }

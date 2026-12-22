@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "fs"
+import { resolveInside } from "../planner.js"
 import { join } from "path"
-import { runArtisan } from "../../../mcp.js"
+import { runArtisan, runArtisanResult } from "../../../mcp.js"
 import type { FieldDef, StepResult } from "../planner.js"
 
 export function getTestValue(field: FieldDef): string {
@@ -119,7 +120,9 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
   const table = params.table as string
   const fields = params.fields as FieldDef[]
 
-  const testFile = join(projectPath, "tests", "Feature", `${entityPascal}Test.php`)
+  const testFile = resolveInside(projectPath, "tests", "Feature", `${entityPascal}Test.php`)
+  // 已存在的测试文件属于用户代码：覆盖它就必须留下原文，回滚时还原而不是删除。
+  const preexisting = existsSync(testFile) ? readFileSync(testFile, "utf-8") : null
   if (!existsSync(testFile)) {
     runArtisan(`make:test ${entityPascal}Test`)
   }
@@ -132,13 +135,21 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
   const testContent = generateTestContent(entityPascal, entitySnake, entityPlural, fields, existingColumns)
   writeFileSync(testFile, testContent)
 
-  let testOutput = ""
-  try {
-    const output = runArtisan(`test --filter ${entityPascal}Test`)
-    testOutput = output
-  } catch (err) {
-    testOutput = String(err)
-  }
+  // 必须用带退出码的版本：runArtisan 会把失败也当成文本返回，
+  // 于是这一步永远「成功」，工作流永远报 success。
+  const tested = runArtisanResult(`test --filter ${entityPascal}Test`)
+  const testOutput = tested.output
 
-  return { status: "done", file: `tests/Feature/${entityPascal}Test.php`, testOutput }
+  const rel = `tests/Feature/${entityPascal}Test.php`
+  const snapshot = preexisting === null ? {} : { modifiedFiles: [{ file: rel, before: preexisting }] }
+  if (!tested.ok) {
+    return {
+      status: "failed",
+      file: rel,
+      testOutput,
+      error: `tests failed for ${entityPascal}Test (exit ${tested.exitCode ?? "signal"})`,
+      ...snapshot,
+    }
+  }
+  return { status: "done", file: rel, testOutput, ...snapshot }
 }

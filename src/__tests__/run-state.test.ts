@@ -1,9 +1,10 @@
 import { describe, it } from "node:test"
 import assert from "node:assert"
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readdirSync } from "fs"
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "fs"
 import { join } from "path"
 import { tmpdir } from "os"
-import { formatRunId, RunStateStore, rollbackRun } from "../domains/laravel/workflows/run-state.js"
+import { formatRunId, recordArtifact, RunStateStore, rollbackRun } from "../domains/laravel/workflows/run-state.js"
 import { runPlan } from "../domains/laravel/workflows/run-plan.js"
 
 function makeProject(): string {
@@ -288,6 +289,96 @@ describe("runPlan state tracking", () => {
       })
       const use = context!.use as { got?: string }
       assert.equal(use.got, "app/X.php")
+    } finally {
+      rmSync(p, { recursive: true, force: true })
+    }
+  })
+})
+
+// 回归：CRUD 生成只往 routes/web.php 追加两行，回滚曾经把整份文件删掉。
+describe("rollbackRun: 既有文件只还原，不删除", () => {
+  it("restores a modified pre-existing file instead of deleting it", () => {
+    const p = makeProject()
+    try {
+      const routeRel = "routes/web.php"
+      const original = "<?php\n\nuse Illuminate\\Support\\Facades\\Route;\n\nRoute::get('/', fn () => 'home');\n"
+      mkdirSync(join(p, "routes"), { recursive: true })
+      writeFileSync(join(p, routeRel), original)
+
+      const store = new RunStateStore(p)
+      const run = store.create("createCrud", "Comment")
+      // 模拟 route 步骤：登记改动前原文
+      recordArtifact(run, routeRel, original)
+      writeFileSync(join(p, routeRel), original + "Route::resource('comments', CommentController::class);\n")
+      // 模拟新建文件
+      const createdRel = "app/Models/Comment.php"
+      mkdirSync(join(p, "app", "Models"), { recursive: true })
+      writeFileSync(join(p, createdRel), "<?php")
+      recordArtifact(run, createdRel)
+      store.save(run)
+
+      const rolled = rollbackRun(p, run.id)
+
+      // 用户的既有文件必须还在，且内容回到改动前
+      assert.ok(existsSync(join(p, routeRel)), "既有文件被删了")
+      assert.equal(readFileSync(join(p, routeRel), "utf-8"), original)
+      // 新建的文件仍然删掉
+      assert.ok(!existsSync(join(p, createdRel)))
+      assert.equal(rolled.rollbackSummary?.restored, 1)
+      assert.equal(rolled.rollbackSummary?.deleted, 1)
+      assert.deepEqual(rolled.rollbackSummary?.leftInPlace, [])
+    } finally {
+      rmSync(p, { recursive: true, force: true })
+    }
+  })
+
+  it("leaves a file in place and reports it when no pre-image was captured", () => {
+    const p = makeProject()
+    try {
+      const rel = "routes/web.php"
+      mkdirSync(join(p, "routes"), { recursive: true })
+      writeFileSync(join(p, rel), "<?php\nRoute::get('/', fn () => 'home');\n")
+
+      const store = new RunStateStore(p)
+      const run = store.create("createCrud", "Comment")
+      // 只登记了「被改动」但没有快照（超出上限或读不出来）
+      run.modifiedArtifacts = [{ file: rel, content: null }]
+      store.save(run)
+
+      const rolled = rollbackRun(p, run.id)
+
+      assert.ok(existsSync(join(p, rel)), "没有快照时宁可留着也不能删")
+      assert.deepEqual(rolled.rollbackSummary?.leftInPlace, [rel])
+    } finally {
+      rmSync(p, { recursive: true, force: true })
+    }
+  })
+})
+
+// 兜底：步骤漏报「就地改写」时，git 跟踪的文件也不能被当成新建产物删掉。
+describe("rollbackRun: git 跟踪的文件不删", () => {
+  it("keeps a tracked file even when it was recorded as an artifact", () => {
+    const p = makeProject()
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: p })
+      execFileSync("git", ["config", "user.email", "t@e.com"], { cwd: p })
+      execFileSync("git", ["config", "user.name", "T"], { cwd: p })
+      mkdirSync(join(p, "routes"), { recursive: true })
+      writeFileSync(join(p, "routes", "web.php"), "<?php\nRoute::get('/', fn () => 'home');\n")
+      execFileSync("git", ["add", "-A"], { cwd: p })
+      execFileSync("git", ["commit", "-qm", "base"], { cwd: p })
+
+      const store = new RunStateStore(p)
+      const run = store.create("createCrud", "Comment")
+      // 模拟「步骤忘了声明 modifiedFiles」
+      run.artifacts.push("routes/web.php")
+      store.save(run)
+
+      const rolled = rollbackRun(p, run.id)
+
+      assert.ok(existsSync(join(p, "routes", "web.php")), "git 跟踪的文件被删了")
+      assert.deepEqual(rolled.rollbackSummary?.leftInPlace, ["routes/web.php"])
+      assert.equal(rolled.rollbackSummary?.deleted, 0)
     } finally {
       rmSync(p, { recursive: true, force: true })
     }

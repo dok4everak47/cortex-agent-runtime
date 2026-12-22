@@ -121,6 +121,54 @@ export type RunOptions = {
  * (`;`, `|`, `&&`, `$()`, backticks, redirections) have no special meaning and
  * end up as literal parts of argv, so hostile input cannot escape into a shell.
  */
+/** 一次命令执行的结果。`ok` 是唯一可用于判断成功与否的字段。 */
+export type CommandResult = {
+  ok: boolean
+  output: string
+  /** 进程退出码；被信号杀死时为 null。 */
+  exitCode: number | null
+}
+
+/**
+ * 与 {@link runCommand} 相同，但**保留退出码**。
+ *
+ * `runCommand` 为了给「查看类」调用返回可读文本，会把失败也当成普通输出返回，
+ * 于是调用方无法分辨成功与失败——这正是 `test` 步骤永远返回 `done`、
+ * 工作流永远报 success 的原因。任何**要据此做判断**的地方都必须用这个版本。
+ */
+export function runCommandResult(command: string | string[], options: RunOptions = {}): CommandResult {
+  const { projectPath } = getConfig()
+  const cwd = options.cwd ?? projectPath
+  const argv = Array.isArray(command) ? command : tokenizeCommand(command)
+
+  if (argv.length === 0) {
+    throw new Error("runCommand: empty command")
+  }
+
+  const [file, ...args] = argv
+  logger.debug("executing command", { file, args, cwd })
+
+  try {
+    const output = execFileSync(file, args, {
+      cwd,
+      encoding: "utf-8",
+      timeout: options.timeout,
+      env: options.env,
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024,
+    }).trim()
+    logger.debug("command completed", { file })
+    return { ok: true, output, exitCode: 0 }
+  } catch (err) {
+    const e = err as { stdout?: string | Buffer; stderr?: string | Buffer; status?: number; signal?: string }
+    logger.warn("command failed", { file, exitCode: e.status, signal: e.signal })
+    const output =
+      [e.stdout?.toString().trim(), e.stderr?.toString().trim()].filter(Boolean).join("\n") ||
+      `Command failed with exit code ${e.status ?? (e.signal ? "signal " + e.signal : 1)}`
+    return { ok: false, output, exitCode: typeof e.status === "number" ? e.status : null }
+  }
+}
+
 export function runCommand(command: string | string[], options: RunOptions = {}): string {
   const { projectPath } = getConfig()
   const cwd = options.cwd ?? projectPath

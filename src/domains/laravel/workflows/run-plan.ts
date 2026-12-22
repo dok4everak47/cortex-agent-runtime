@@ -1,4 +1,4 @@
-import { RunStateStore, type RunRecord, type RunStatus, type StepStatus } from "./run-state.js"
+import { recordArtifact, RunStateStore, type RunRecord, type RunStatus, type StepStatus } from "./run-state.js"
 
 export type StepOutput = {
   status: "done" | "skipped" | "failed"
@@ -118,8 +118,13 @@ export async function runPlan(
       store.updateStep(run, item.step, status, detail)
 
       if (trackArtifacts && typeof result.file === "string" && result.file) {
+        const modifiedBefore = new Map(
+          ((result as { modifiedFiles?: { file: string; before: string }[] }).modifiedFiles ?? []).map(
+            (m) => [m.file, m.before],
+          ),
+        )
         for (const f of normalizeFile(result.file)) {
-          if (!run.artifacts.includes(f)) run.artifacts.push(f)
+          recordArtifact(run, f, modifiedBefore.get(f))
         }
         store.save(run)
       }

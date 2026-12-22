@@ -1,10 +1,19 @@
 import { getConfig } from "../mcp.js"
+import { isValidEntityName } from "./crud/planner.js"
 import { success, failure } from "../../../core/tool-helper.js"
 import { executeApiPlan } from "./api/executor.js"
 
 export async function executeApiGenerator(args: Record<string, unknown>) {
   try {
     const entity = String(args.entity ?? "").trim()
+    if (!isValidEntityName(entity)) {
+      return failure(
+        "createApi",
+        new Error(
+          `invalid entity name ${JSON.stringify(entity)}: expected a PHP identifier starting with a letter (letters, digits, underscore only)`,
+        ),
+      )
+    }
     if (!entity) {
       return failure("apiGenerator", new Error("'entity' argument is required"))
     }

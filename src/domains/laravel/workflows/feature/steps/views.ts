@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "fs"
 import { join } from "path"
+import { resolveInside } from "../../crud/planner.js"
 import type { FieldDef } from "../../crud/planner.js"
 import type { StepOutput } from "../../run-plan.js"
 
@@ -179,14 +180,15 @@ export async function execute(params: Record<string, unknown>, projectPath: stri
   const fields = params.fields as FieldDef[]
 
   const layout = detectLayoutName(projectPath)
-  const viewsDir = join(projectPath, "resources", "views", entityPlural.toLowerCase())
+  // 实体名会被当成目录名；这里再断言一次不许跑出项目。
+  const viewsDir = resolveInside(projectPath, "resources", "views", entityPlural.toLowerCase())
   mkdirSync(viewsDir, { recursive: true })
 
   const views = generateViews(entityPascal, entitySnake, entityPlural, fields, layout)
   const written: string[] = []
 
   for (const [name, content] of Object.entries(views)) {
-    writeFileSync(join(viewsDir, `${name}.blade.php`), content)
+    writeFileSync(resolveInside(viewsDir, `${name}.blade.php`), content)
     written.push(`resources/views/${entityPlural.toLowerCase()}/${name}.blade.php`)
   }
 
