@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, t
 import { join } from "path"
 import { getLogger } from "../mcp.js"
 import { collectPattern } from "../../../core/glob.js"
+import { CACHE_TTL_MS } from "./cache.js"
 
 export { collectPattern }
 
@@ -72,9 +73,19 @@ export class ModuleCache {
     const cached = entry.dependencies ?? {}
     const cachedKeys = Object.keys(cached)
     const currentKeys = Object.keys(deps)
+
+    // 没有任何依赖戳 = 没有任何东西能证明这条缓存对应现在的仓库内容。
+    // 以前这里会返回 true，于是一次失败的采集会被永久钉住：
+    // .mcp/context/project.json 里至今还存着 "Command failed with exit code 1"。
+    if (cachedKeys.length === 0) return false
+
     if (cachedKeys.length !== currentKeys.length) return false
-    for (const key of currentKeys) {
-      if (cached[key] !== deps[key]) return false
+    if (cachedKeys.some((k) => !(k in deps))) return false
+    if (cachedKeys.some((k) => cached[k] !== deps[k])) return false
+
+    // TTL 以前是死代码，这里真正生效：陈旧的模块必须重建。
+    if (typeof entry.builtAt === "number" && Date.now() - entry.builtAt > CACHE_TTL_MS) {
+      return false
     }
     return true
   }

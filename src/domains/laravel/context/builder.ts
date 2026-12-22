@@ -25,10 +25,20 @@ export type ModuleDataMap = {
   packages: ProjectContext["packages"]
 }
 
+/**
+ * 采集过程中的失败计数。
+ *
+ * `safe()` 的 fallback 只是让单次调用不炸，**绝不能把它当成真实值缓存下去**——
+ * 之前正是这样把 "Command failed with exit code 1" 写进了 .mcp/context/project.json，
+ * 而空依赖表又让那条缓存永远「新鲜」，于是一个坏值永久生效。
+ */
+let collectorFailures = 0
+
 function safe<T>(name: string, fn: () => T, fallback: T): T {
   try {
     return fn()
   } catch (err) {
+    collectorFailures += 1
     getLogger().warn(`context collector '${name}' failed`, {
       error: err instanceof Error ? err.message : String(err),
     })
@@ -246,6 +256,7 @@ interface LoadedModule {
 
 async function loadModule(cache: ModuleCache, module: ModuleName, projectPath: string): Promise<LoadedModule> {
   const deps = collectModuleDeps(cache, module)
+  collectorFailures = 0
   const { value, source } = await resolveChain<unknown>([
     {
       name: "cache",
@@ -265,7 +276,15 @@ async function loadModule(cache: ModuleCache, module: ModuleName, projectPath: s
 
   if (source === "realtime") {
     getLogger().debug("building context module", { module, projectPath })
-    cache.set(module, value, deps)
+    // 有采集失败就不落缓存：宁可下次重算，也不要固化一个残缺值。
+    if (collectorFailures === 0) {
+      cache.set(module, value, deps)
+    } else {
+      getLogger().warn("context module not cached because collectors failed", {
+        module,
+        failures: collectorFailures,
+      })
+    }
   } else {
     getLogger().debug("context module cache hit", { module, projectPath })
   }
