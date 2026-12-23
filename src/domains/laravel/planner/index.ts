@@ -96,8 +96,22 @@ async function executeIntent(intent: Intent, projectPath: string) {
     case "debug":
       return executeDebugPlan(intent.raw, undefined, projectPath)
     default:
-      return { note: `'${intent.action}' 尚无可用的执行工作流，仅生成计划（dryRun=true）。` }
+      // 显式标记「没执行」。之前这里只返回一个 note，而外层照样报 mode:"executed"，
+      // 于是 add_relation / add_policy / add_test 这类没有执行器的动作看起来成功执行了。
+      return {
+        executed: false,
+        note: `'${intent.action}' 尚无可用的执行工作流，仅生成计划。`,
+      }
   }
+}
+
+/** 执行结果是否表示「什么都没做」。 */
+function isNotExecuted(result: unknown): boolean {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    (result as { executed?: unknown }).executed === false
+  )
 }
 
 export type IntentPlannerHandlerDeps = {
@@ -181,6 +195,21 @@ export async function handleIntentPlanner(
 
     const execute = deps.execute ?? executeIntent
     const executed = await execute(intent, projectPath)
+    if (isNotExecuted(executed)) {
+      return success(
+        JSON.stringify(
+          {
+            mode: "plan_only",
+            intent,
+            plan,
+            summary: plan.summary,
+            note: (executed as { note?: string }).note,
+          },
+          null,
+          2,
+        ),
+      )
+    }
     return success(
       JSON.stringify({ mode: "executed", intent, plan, summary: plan.summary, executed }, null, 2),
     )
