@@ -122,8 +122,16 @@ export function clearModuleCacheDir(projectPath: string): void {
 /** Remove the legacy single-file cache (`.mcp/context.json`). */
 export function clearLegacyCache(projectPath: string): void {
   const file = join(projectPath, LEGACY_CACHE_FILE)
-  if (existsSync(file)) {
-    getLogger().info("removing legacy context cache", { file })
+  if (!existsSync(file)) return
+  getLogger().info("removing legacy context cache", { file })
+  try {
     rmSync(file, { force: true })
+  } catch (err) {
+    // 只读项目里 EACCES/EISDIR 都会抛。删不掉就让它在，不能因此让
+    // projectContext / contextSource 整个失败。
+    getLogger().warn("failed to remove legacy context cache", {
+      file,
+      error: err instanceof Error ? err.message : String(err),
+    })
   }
 }

@@ -1,4 +1,4 @@
-import { readdirSync, existsSync, statSync, readFileSync } from "fs"
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "fs"
 import { join } from "path"
 import { getConfig } from "../mcp.js"
 import { success, failure } from "../../../core/tool-helper.js"
@@ -7,18 +7,43 @@ interface FileTree {
   [key: string]: FileTree | true
 }
 
-function buildTree(dir: string, baseDir: string): FileTree | null {
+/** 递归深度上限：病态目录结构不该把调用栈打穿。 */
+const MAX_DEPTH = 12
+
+/**
+ * 判断一个条目能不能递归进去。
+ *
+ * 符号链接一律不跟：`views/up -> ..` 这种环会让遍历永远走不完。
+ * lstat 只看链接本身，stat 才跟随目标。
+ */
+function isTraversableDir(path: string): boolean {
+  try {
+    const link = lstatSync(path)
+    if (link.isSymbolicLink()) return false
+    return link.isDirectory()
+  } catch {
+    return false
+  }
+}
+
+function buildTree(dir: string, baseDir: string, depth = 0): FileTree | null {
   if (!existsSync(dir)) return null
+  if (depth > MAX_DEPTH) return null
+
+  let entries: string[]
+  try {
+    entries = readdirSync(dir).sort()
+  } catch {
+    // 一个无权限的子目录不该让整个扫描失败
+    return null
+  }
 
   const tree: FileTree = {}
-  const entries = readdirSync(dir).sort()
 
   for (const entry of entries) {
     const fullPath = join(dir, entry)
-    const stat = statSync(fullPath)
-
-    if (stat.isDirectory()) {
-      const subTree = buildTree(fullPath, baseDir)
+    if (isTraversableDir(fullPath)) {
+      const subTree = buildTree(fullPath, baseDir, depth + 1)
       if (subTree !== null && Object.keys(subTree).length > 0) {
         tree[entry] = subTree
       }
@@ -59,20 +84,29 @@ function scanSection(resourcesPath: string, subDir: string, label: string): stri
 function findFiles(dir: string, ext: string): string[] {
   if (!existsSync(dir)) return []
   const found: string[] = []
-  const stack = [dir]
+  const stack: { path: string; depth: number }[] = [{ path: dir, depth: 0 }]
   while (stack.length > 0) {
     const current = stack.pop()!
-    for (const entry of readdirSync(current)) {
-      const full = join(current, entry)
+    if (current.depth > MAX_DEPTH) continue
+    let entries: string[]
+    try {
+      entries = readdirSync(current.path)
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const full = join(current.path, entry)
+      if (isTraversableDir(full)) {
+        stack.push({ path: full, depth: current.depth + 1 })
+        continue
+      }
       let stat
       try {
         stat = statSync(full)
       } catch {
         continue
       }
-      if (stat.isDirectory()) {
-        stack.push(full)
-      } else if (entry.endsWith(ext)) {
+      if (!stat.isDirectory() && entry.endsWith(ext)) {
         found.push(full)
       }
     }
