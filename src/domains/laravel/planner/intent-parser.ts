@@ -45,6 +45,20 @@ const ENTITY_MAP: Record<string, string> = {
 
 const NON_ENTITY_ENGLISH = new Set(["rest", "api", "crud", "and", "or", "the", "for"])
 
+/**
+ * 句首动作词与常见缩写都不是实体。
+ *
+ * 英文里「Create CRUD for Post」的第一个大写词是 **Create**，而 `pickEntity`
+ * 会取动作关键字之前最后一个实体——于是实体被判成 "Create"。"Add API for Comment"
+ * 同理会被判成 "Add"。这里把这些词排除掉。
+ */
+const NON_ENTITY_WORDS = new Set([
+  "create", "add", "make", "build", "update", "delete", "remove", "fix", "improve",
+  "enhance", "generate", "implement", "refactor", "debug", "test", "scaffold", "setup",
+  "api", "crud", "rest", "http", "json", "url", "id", "ui", "db", "and", "or",
+  "the", "for", "with", "of", "to", "in", "on", "a", "an",
+])
+
 const FIELD_INFER_MAP: Record<string, string> = {
   "标题": "title:string",
   "内容": "content:text",
@@ -70,7 +84,8 @@ function collectEntities(input: string): EntityRef[] {
   const enRe = /\b[A-Z][A-Za-z]*\b/g
   let m: RegExpExecArray | null
   while ((m = enRe.exec(input)) !== null) {
-    if (NON_ENTITY_ENGLISH.has(m[0].toLowerCase())) continue
+    const lower = m[0].toLowerCase()
+    if (NON_ENTITY_ENGLISH.has(lower) || NON_ENTITY_WORDS.has(lower)) continue
     const key = `en:${m[0].toLowerCase()}`
     if (!seen.has(key)) {
       result.push({ name: m[0], index: m.index })
