@@ -54,7 +54,21 @@ export async function loadApprovalPolicy(cwd: string): Promise<ApprovalPolicy> {
   }
   try {
     const parsed = parseApprovalYaml(text)
-    return { rules: { ...DEFAULTS, ...parsed }, source: "file" }
+    // 只接受布尔值。空值/拼错的值（`high_risk:`、`high_risk: yes`）以前会变成
+    // 空字符串或字符串，而 `rule ? "human" : "auto"` 把假值判成「自动过闸」——
+    // 一个写坏的配置就能静默关掉人工审批。非布尔一律回落默认（需要人工）。
+    const rules: ApprovalRules = { ...DEFAULTS }
+    for (const key of ["high_risk", "low_risk"] as const) {
+      const value = parsed[key]
+      if (typeof value === "boolean") {
+        rules[key] = value
+      } else if (value !== undefined) {
+        console.warn(
+          `⚠️ approval.yaml 里 ${key} 不是布尔值 (${JSON.stringify(value)}), 按默认处理: 需要人工`,
+        )
+      }
+    }
+    return { rules, source: "file" }
   } catch (err) {
     console.warn(
       `⚠️ 解析 approval.yaml 失败, 使用默认 (全部人工): ${err instanceof Error ? err.message : String(err)}`

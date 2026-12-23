@@ -102,7 +102,9 @@ export class ToolRegistry {
 
   callTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const logger = getLogger()
-    const handler = this.handlers[name]
+    // handlers 是普通对象：直接下标访问会命中原型链上的 toString / constructor /
+    // __proto__，把「未知工具」变成一次诡异的调用。只认自有属性。
+    const handler = Object.hasOwn(this.handlers, name) ? this.handlers[name] : undefined
     if (!handler) {
       logger.warn("tool not found", { name })
       return Promise.resolve({
