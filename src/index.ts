@@ -4,7 +4,7 @@ import {
   ListToolsRequestSchema,
   CallToolRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js"
-import { ToolRegistry } from "./core/registry.js"
+import { registry } from "./core/registry.js"
 import { getConfig, getLogger } from "./core/mcp.js"
 import { detectDomains } from "./core/detector.js"
 import { registerContextResource } from "./domains/laravel/context/resource.js"
@@ -14,7 +14,8 @@ const logger = getLogger()
 
 const { projectPath } = getConfig()
 const domains = detectDomains(projectPath)
-const registry = new ToolRegistry()
+// 必须用 core/registry.js 导出的那个单例：toolStats 读的是它。
+// 之前这里 `new ToolRegistry()` 另起了一份，统计永远记在没人读的实例上。
 for (const domain of domains) {
   registry.registerDomain(domain)
 }
